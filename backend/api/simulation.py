@@ -29,6 +29,28 @@ DEMO_PROMPT = (
 )
 
 
+def _mark_cached(entry: dict, cache_key: str) -> dict:
+    """Copy a stored result and label it explicitly as a cache hit."""
+    result = dict(entry["result"])
+    result["logs"] = list(result.get("logs", [])) + [
+        {
+            "timestamp": datetime.now().isoformat(),
+            "stage": "Cache",
+            "message": (
+                f"结果来自本地 SQLite 缓存（{cache_key}，生成于 {entry['updated_at']}），"
+                "未重新执行物理计算。"
+            ),
+            "level": "info",
+        }
+    ]
+    result["analysis"] = {
+        **result.get("analysis", {}),
+        "from_cache": True,
+        "cache_key": cache_key,
+    }
+    return result
+
+
 class FieldQueryRequest(BaseModel):
     points: list[list[float]]
     major_radius: float = 1.0
@@ -79,6 +101,14 @@ async def get_simulation(simulation_id: str) -> dict:
     with _LOCK:
         job = _JOBS.get(simulation_id)
     if job is None:
+        full = experiment_repository.get_experiment_result(simulation_id)
+        if full:
+            return {
+                "simulation_id": simulation_id,
+                "status": full.get("status", "completed"),
+                "cached": True,
+                "result": full,
+            }
         stored = experiment_repository.get_experiment(simulation_id)
         if stored:
             return {"simulation_id": simulation_id, "status": stored["status"], "stored": stored}
@@ -88,7 +118,29 @@ async def get_simulation(simulation_id: str) -> dict:
 
 @router.post("/demo/run")
 async def run_demo() -> dict:
-    return await create_simulation(SimulationRequest(prompt=DEMO_PROMPT, tasks=["model", "field", "trace", "poincare"]))
+    cached = experiment_repository.get_demo_cache("demo")
+    if cached and cached["result"].get("status") == "completed":
+        result = _mark_cached(cached, "demo")
+        return {
+            "simulation_id": result["simulation_id"],
+            "status": "completed",
+            "cached": True,
+            "cached_at": cached["updated_at"],
+            "result": result,
+            "poll_url": f"/api/simulations/{result['simulation_id']}",
+        }
+    return await create_simulation(
+        SimulationRequest(
+            prompt=DEMO_PROMPT,
+            tasks=["model", "field", "trace", "poincare"],
+            cache_key="demo",
+        )
+    )
+
+
+@router.delete("/demo/cache")
+async def clear_demo_cache() -> dict:
+    return {"cleared": experiment_repository.clear_demo_cache("demo")}
 
 
 @router.get("/visualization/overview")

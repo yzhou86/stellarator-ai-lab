@@ -1,6 +1,7 @@
 from backend.agents.state import AgentState
 from backend.agents.workflow import run_workflow
 from backend.schemas.simulation import SimulationRequest
+from backend.storage import experiment_repository
 
 
 def test_workflow_executes_real_tools_and_reports(monkeypatch):
@@ -21,3 +22,7 @@ def test_workflow_executes_real_tools_and_reports(monkeypatch):
     assert "Biot-Savart" in result.report
     assert "verification" in result.analysis
     assert result.visualizations["poincare"]["data"]
+    stored = experiment_repository.get_experiment_result(result.simulation_id)
+    assert stored is not None
+    assert stored["simulation_id"] == result.simulation_id
+    assert stored["results"]["field"]["max_field"] > 0

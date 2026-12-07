@@ -180,4 +180,6 @@ def run_workflow(state: AgentState) -> SimulationResult:
     save_arrays(state.simulation_id, arrays)
     save_full_result(result)
     experiment_repository.save_experiment(result)
+    if state.request.cache_key:
+        experiment_repository.save_demo_cache(state.request.cache_key, result)
     return result

@@ -10,6 +10,7 @@ export default function Studio() {
   const [prompt, setPrompt] = useState('')
   const [jobId, setJobId] = useState<string | null>(null)
   const [result, setResult] = useState<SimulationResult | null>(null)
+  const [cachedAt, setCachedAt] = useState('')
   const [error, setError] = useState('')
   const [running, setRunning] = useState(false)
 
@@ -17,15 +18,22 @@ export default function Studio() {
 
   const handleDone = useCallback((r: SimulationResult | null) => {
     if (r) setResult(r)
+    setCachedAt('')
     setRunning(false)
   }, [])
   const job = useJobPolling(jobId, handleDone)
 
   const start = async (payload?: Record<string, any>) => {
-    setError(''); setRunning(true); setResult(null)
+    setError(''); setRunning(true); setResult(null); setCachedAt('')
     try {
-      const response = payload ? await api.run(payload) : await api.runDemo()
-      setJobId(response.simulation_id)
+      const response: any = payload ? await api.run(payload) : await api.runDemo()
+      if (response.status === 'completed' && response.result) {
+        setResult(response.result)
+        setCachedAt(response.cached_at || '')
+        setRunning(false)
+      } else {
+        setJobId(response.simulation_id)
+      }
     } catch (e: any) {
       setError(e.message); setRunning(false)
     }
@@ -51,6 +59,14 @@ export default function Studio() {
               {running ? '执行中…' : '运行仿真'}
             </button>
             <button className="btn ghost" disabled={running} onClick={() => start()}>Run Stellarator Demo</button>
+            <button
+              className="btn ghost"
+              disabled={running}
+              onClick={async () => { await api.clearDemoCache(); setJobId(null); start() }}
+              title="清除 SQLite 缓存并重新执行完整计算"
+            >
+              清缓存重算 Demo
+            </button>
           </div>
           {error && <p className="error-text">{error}</p>}
           <div className="template-list">
@@ -99,6 +115,9 @@ export default function Studio() {
               <div className="status-line">
                 <Badge tone={result.status === 'completed' ? 'green' : 'red'}>{result.status}</Badge>
                 <Badge>{result.analysis.verification}</Badge>
+                {(result.analysis.from_cache || cachedAt) && (
+                  <Badge tone="amber">来自 SQLite 缓存{cachedAt ? ` · ${new Date(cachedAt).toLocaleString('zh-CN')}` : ''}</Badge>
+                )}
               </div>
               <p className="section-label">物理指标</p>
               <div className="metric-list">

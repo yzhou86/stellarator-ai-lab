@@ -11,7 +11,13 @@ DEMO_PROMPT = (
 
 if __name__ == "__main__":
     result = run_workflow(
-        AgentState(request=SimulationRequest(prompt=DEMO_PROMPT, tasks=["model", "field", "trace", "poincare"]))
+        AgentState(
+            request=SimulationRequest(
+                prompt=DEMO_PROMPT,
+                tasks=["model", "field", "trace", "poincare"],
+                cache_key="demo",
+            )
+        )
     )
     print(f"status: {result.status}")
     print(f"simulation_id: {result.simulation_id}")

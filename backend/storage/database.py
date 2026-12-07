@@ -27,7 +27,22 @@ def initialize() -> None:
                 solver TEXT NOT NULL,
                 parameters TEXT NOT NULL,
                 summary TEXT NOT NULL,
-                report TEXT NOT NULL
+                report TEXT NOT NULL,
+                result_json TEXT
+            )
+            """
+        )
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(experiments)").fetchall()}
+        if "result_json" not in columns:
+            conn.execute("ALTER TABLE experiments ADD COLUMN result_json TEXT")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS demo_cache (
+                cache_key TEXT PRIMARY KEY,
+                simulation_id TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
             )
             """
         )

@@ -25,6 +25,7 @@ class SimulationRequest(BaseModel):
     equilibrium_params: EquilibriumParams | None = None
     optimization_params: OptimizationParams | None = None
     tasks: list[str] | None = Field(None, max_length=12)
+    cache_key: str | None = Field(None, max_length=32, pattern="^[a-z0-9_-]+$")
 
 
 class ProgressLog(BaseModel):

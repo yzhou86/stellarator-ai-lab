@@ -4,7 +4,7 @@ from .base_solver import SolverAvailability, detect_module
 
 
 def vmec_availability() -> SolverAvailability:
-    return detect_module("vmec")
+    return detect_module("vmec", "vmecpp")
 
 
 def solve_with_vmec(parameters: dict) -> dict:

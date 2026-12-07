@@ -12,16 +12,26 @@ class SolverAvailability:
     note: str
 
 
-def detect_module(name: str) -> SolverAvailability:
-    try:
-        available = importlib.util.find_spec(name) is not None
-    except (ImportError, ValueError):
-        available = False
+def detect_module(*names: str) -> SolverAvailability:
+    """Detect the first importable module among the given candidate names."""
+    found: str | None = None
+    for name in names:
+        try:
+            if importlib.util.find_spec(name) is not None:
+                found = name
+                break
+        except (ImportError, ValueError):
+            continue
+    candidates = ", ".join(names)
     return SolverAvailability(
-        name=name,
-        available=available,
-        import_name=name,
-        note="Detected via Python module import spec" if available else "Python module not installed",
+        name=names[0],
+        available=found is not None,
+        import_name=found,
+        note=(
+            f"Detected via Python module import spec: {found}"
+            if found
+            else f"Python module not installed (checked: {candidates})"
+        ),
     )
 
 
@@ -29,5 +39,5 @@ def detect_all() -> list[SolverAvailability]:
     return [
         detect_module("desc"),
         detect_module("simsopt"),
-        detect_module("vmec"),
+        detect_module("vmec", "vmecpp"),
     ]

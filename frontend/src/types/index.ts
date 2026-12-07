@@ -23,7 +23,14 @@ export interface SimulationResult {
   logs: Array<{ timestamp: string; stage: string; message: string; level: string }>
   results: Record<string, any>
   visualizations: Record<string, Figure>
-  analysis: { metrics: Record<string, any>; verification: string; warnings: string[]; limitations: string[] }
+  analysis: {
+    metrics: Record<string, any>
+    verification: string
+    warnings: string[]
+    limitations: string[]
+    from_cache?: boolean
+    cache_key?: string
+  }
   report: string
   error: string | null
 }

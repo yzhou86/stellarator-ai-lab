@@ -23,11 +23,13 @@ export const api = {
   result: (id: string) => request<SimulationResult>(`/api/results/${id}`),
   job: (id: string) => request<any>(`/api/simulations/${id}`),
   run: (payload: Record<string, any>) =>
-    request<{ simulation_id: string; status: string }>('/api/simulations', {
+    request<{ simulation_id: string; status: string; cached?: boolean; result?: SimulationResult }>('/api/simulations', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  runDemo: () => request<{ simulation_id: string; status: string }>('/api/demo/run', { method: 'POST' }),
+  runDemo: () =>
+    request<{ simulation_id: string; status: string; cached?: boolean; cached_at?: string; result?: SimulationResult }>('/api/demo/run', { method: 'POST' }),
+  clearDemoCache: () => request<{ cleared: boolean }>('/api/demo/cache', { method: 'DELETE' }),
   fieldQuery: (payload: Record<string, any>) =>
     request<any>('/api/field/query', { method: 'POST', body: JSON.stringify(payload) }),
 }
