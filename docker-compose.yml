@@ -1,0 +1,31 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      STELLARATOR_LLM_API_KEY: ${STELLARATOR_LLM_API_KEY:-}
+      STELLARATOR_LLM_BASE_URL: ${STELLARATOR_LLM_BASE_URL:-https://api.openai.com/v1}
+      STELLARATOR_LLM_MODEL: ${STELLARATOR_LLM_MODEL:-gpt-4o-mini}
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: ""
+    volumes:
+      - ./frontend:/app
+    depends_on:
+      - backend

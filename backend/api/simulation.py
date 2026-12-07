@@ -1,0 +1,194 @@
+from __future__ import annotations
+
+import asyncio
+import threading
+import uuid
+from datetime import datetime
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from ..agents.state import AgentState
+from ..agents.workflow import run_workflow
+from ..physics.magnetic_field_models import MagneticFieldModel, build_stellarator_coils
+from ..schemas.simulation import SimulationRequest, SimulationResult
+from ..schemas.tool import ToolDefinition
+from ..storage import experiment_repository
+from ..tools.coil_generator import generate_magnetic_coils
+from ..tools.magnetic_field import calculate_magnetic_field
+from ..tools.visualization import coil_figure
+
+router = APIRouter(prefix="/api", tags=["simulation"])
+
+_JOBS: dict[str, dict] = {}
+_LOCK = threading.Lock()
+
+DEMO_PROMPT = (
+    "Build a five-period stellarator, calculate its magnetic field, trace field lines, "
+    "generate Poincare sections, and explain the magnetic confinement structure."
+)
+
+
+class FieldQueryRequest(BaseModel):
+    points: list[list[float]]
+    major_radius: float = 1.0
+    minor_radius: float = 0.2
+    field_periods: int = 5
+    coil_count: int = 10
+    coil_current: float = 50_000.0
+    tilt_amplitude: float = 0.42
+
+
+def _start_job(request: SimulationRequest) -> str:
+    job_id = uuid.uuid4().hex[:16]
+    with _LOCK:
+        _JOBS[job_id] = {
+            "status": "queued",
+            "result": None,
+            "logs": [],
+            "created_at": datetime.now().isoformat(),
+        }
+
+    def on_log(entry) -> None:
+        with _LOCK:
+            if job_id in _JOBS:
+                _JOBS[job_id]["logs"].append(entry.model_dump(mode="json"))
+
+    def worker() -> None:
+        with _LOCK:
+            _JOBS[job_id]["status"] = "running"
+        state = AgentState(request=request, on_log=on_log)
+        result = run_workflow(state)
+        with _LOCK:
+            _JOBS[job_id]["status"] = result.status
+            _JOBS[job_id]["result"] = result.model_dump(mode="json")
+            _JOBS[job_id]["logs"] = [log.model_dump(mode="json") for log in result.logs]
+
+    asyncio.get_running_loop().run_in_executor(None, worker)
+    return job_id
+
+
+@router.post("/simulations")
+async def create_simulation(request: SimulationRequest) -> dict:
+    job_id = _start_job(request)
+    return {"simulation_id": job_id, "status": "queued", "poll_url": f"/api/simulations/{job_id}"}
+
+
+@router.get("/simulations/{simulation_id}")
+async def get_simulation(simulation_id: str) -> dict:
+    with _LOCK:
+        job = _JOBS.get(simulation_id)
+    if job is None:
+        stored = experiment_repository.get_experiment(simulation_id)
+        if stored:
+            return {"simulation_id": simulation_id, "status": stored["status"], "stored": stored}
+        raise HTTPException(status_code=404, detail="Simulation not found")
+    return job
+
+
+@router.post("/demo/run")
+async def run_demo() -> dict:
+    return await create_simulation(SimulationRequest(prompt=DEMO_PROMPT, tasks=["model", "field", "trace", "poincare"]))
+
+
+@router.get("/visualization/overview")
+async def visualization_overview() -> dict:
+    model = MagneticFieldModel(coil_set=build_stellarator_coils(), background_field=1.0)
+    coils = generate_magnetic_coils(model.coil_set)
+    return {
+        "figure": coil_figure(coils),
+        "geometry": {
+            "major_radius_m": 1.0,
+            "minor_radius_m": 0.2,
+            "field_periods": 5,
+            "coil_count": len(coils["centerlines"]),
+        },
+        "is_real_geometry": True,
+        "note": "Computed from the simplified modular coil generator; illustrative, not engineering design.",
+    }
+
+
+@router.post("/field/query")
+async def field_query(request: FieldQueryRequest) -> dict:
+    if len(request.points) > 500:
+        raise HTTPException(status_code=400, detail="At most 500 points per query")
+    model = MagneticFieldModel(
+        coil_set=build_stellarator_coils(
+            major_radius=request.major_radius,
+            minor_radius=request.minor_radius,
+            field_periods=request.field_periods,
+            coil_count=request.coil_count,
+            coil_current=request.coil_current,
+            tilt_amplitude=request.tilt_amplitude,
+            segments_per_coil=160,
+        ),
+        background_field=1.0,
+    )
+    output = calculate_magnetic_field(model, {"mode": "points", "points": request.points})
+    return output
+
+
+@router.get("/tools", response_model=list[ToolDefinition])
+async def list_tools() -> list[ToolDefinition]:
+    return [
+        ToolDefinition(
+            name="create_stellarator_model",
+            description="Create a simplified parameterized stellarator geometry",
+            input_schema={"major_radius": "float", "minor_radius": "float", "field_periods": "int", "coil_count": "int"},
+            units={"length": "m"},
+            limitations="Illustrative geometry, not an engineering coil design.",
+        ),
+        ToolDefinition(
+            name="generate_magnetic_coils",
+            description="Generate 3D coil centerlines and currents",
+            input_schema={"coil_set": "object"},
+            units={"coordinates": "m", "current": "A"},
+        ),
+        ToolDefinition(
+            name="calculate_magnetic_field",
+            description="Compute magnetic field via vectorized Biot-Savart integration",
+            input_schema={"mode": "grid|points", "resolution": "int"},
+            units={"B": "T"},
+            limitations="Filamentary coils; no finite-cross-section or material effects.",
+        ),
+        ToolDefinition(
+            name="trace_magnetic_field_lines",
+            description="Integrate dr/ds = B/|B| with adaptive RK45",
+            input_schema={"start_points": "array", "max_length": "float", "rtol": "float"},
+            units={"coordinates": "m", "s": "m"},
+        ),
+        ToolDefinition(
+            name="generate_poincare_section",
+            description="Record field-line crossings of symmetry-equivalent toroidal planes",
+            input_schema={"start_radius": "float", "field_periods": "int", "max_length": "float"},
+            units={"R": "m", "Z": "m", "phi": "rad"},
+        ),
+        ToolDefinition(
+            name="analyze_magnetic_flux_surfaces",
+            description="Heuristic flux-surface topology analysis from Poincare data",
+            input_schema={"poincare": "object"},
+            limitations="Statistical heuristic, not a rigorous island proof.",
+        ),
+        ToolDefinition(
+            name="solve_mhd_equilibrium",
+            description="Professional solver adapter with honest simplified fallback",
+            input_schema={"solver": "auto|desc|vmec|simplified"},
+            limitations="Simplified fallback is not an MHD equilibrium.",
+        ),
+        ToolDefinition(
+            name="optimize_stellarator_configuration",
+            description="Optimize coil parameters with SciPy against a real field objective",
+            input_schema={"objective": "str", "algorithm": "str", "max_iterations": "int"},
+            limitations="Mathematical demo metric, not fusion performance.",
+        ),
+        ToolDefinition(
+            name="generate_simulation_visualization",
+            description="Build interactive Plotly JSON from computed results",
+            input_schema={"results": "object"},
+        ),
+        ToolDefinition(
+            name="train_surrogate_model",
+            description="Train a polynomial surrogate on solver-generated samples",
+            input_schema={},
+        ),
+    ]
