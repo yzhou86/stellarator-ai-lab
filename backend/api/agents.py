@@ -15,7 +15,7 @@ async def system_status() -> dict:
     return {
         "llm": {
             "configured": llm.available(),
-            "mode": "LLM-assisted explanation" if llm.available() else "deterministic offline planner",
+            "mode": "LLM-assisted intent parsing + explanation" if llm.available() else "deterministic offline planner",
             "model": config["model"],
             "base_url": config["base_url"],
         },

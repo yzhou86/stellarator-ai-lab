@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import re
 
+from pydantic import ValidationError
+
 from ..schemas.physics import StellaratorModelParams
+from . import llm
 from .state import AgentState
 
 TASK_PATTERNS = {
@@ -27,8 +30,8 @@ def understand_intent(state: AgentState) -> dict:
 
     def find_number(label: str, default: float) -> float:
         patterns = [
-            rf"{label}\s*[=:：]\s*([0-9]+(?:\.[0-9]+)?)",
-            rf"([0-9]+(?:\.[0-9]+)?)\s*(?:m|米)?\s*{label}",
+            rf"(?:{label})\s*[=:：]\s*([0-9]+(?:\.[0-9]+)?)",
+            rf"([0-9]+(?:\.[0-9]+)?)\s*(?:m|米)?\s*(?:{label})",
         ]
         for pattern in patterns:
             match = re.search(pattern, prompt, flags=re.IGNORECASE)
@@ -43,13 +46,39 @@ def understand_intent(state: AgentState) -> dict:
         "field_periods": int(find_number("field[ _-]?periods?|场周期", base.field_periods)),
         "coil_count": int(find_number("coil[ _-]?count|线圈数", base.coil_count)),
     }
+    llm_used = False
+    if llm.available() and state.request.prompt.strip():
+        suggestion = llm.structured_intent(state.request.prompt, list(TASK_PATTERNS))
+        if suggestion:
+            valid_tasks = [t for t in suggestion.get("tasks", []) if t in TASK_PATTERNS]
+            if not state.request.tasks and valid_tasks:
+                detected = list(dict.fromkeys(valid_tasks))
+            for key in ("major_radius", "minor_radius", "field_periods", "coil_count"):
+                value = suggestion.get(key)
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    candidate = dict(overrides)
+                    candidate[key] = value
+                    try:
+                        StellaratorModelParams(**(base.model_dump() | candidate))
+                        overrides[key] = value
+                        llm_used = True
+                    except ValidationError:
+                        continue
+            if valid_tasks:
+                llm_used = True
+
     parameters = StellaratorModelParams(**(base.model_dump() | overrides)).model_dump()
     return {
         "tasks": detected,
-        "confidence": 0.93 if state.request.prompt else 1.0,
+        "confidence": 0.98 if llm_used else (0.93 if state.request.prompt else 1.0),
         "parameters": parameters,
         "physics_object": "stellarator magnetic field configuration",
-        "planner": "deterministic keyword intent parser (LLM optional for explanation only)",
+        "planner": (
+            f"LLM-assisted intent parsing ({llm.model_name()}) + Pydantic validation"
+            if llm_used
+            else "deterministic keyword intent parser"
+        ),
+        "llm_used": llm_used,
     }
 
 

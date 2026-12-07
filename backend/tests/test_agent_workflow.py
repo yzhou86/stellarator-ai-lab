@@ -3,7 +3,9 @@ from backend.agents.workflow import run_workflow
 from backend.schemas.simulation import SimulationRequest
 
 
-def test_workflow_executes_real_tools_and_reports():
+def test_workflow_executes_real_tools_and_reports(monkeypatch):
+    # Tests must be deterministic and offline even when .env configures an LLM.
+    monkeypatch.setattr("backend.agents.llm.available", lambda: False)
     request = SimulationRequest(
         prompt="创建一个五周期仿星器模型，计算磁场并生成 Poincare 截面",
         grid_params={"x_range": (-1.2, 1.2), "y_range": (-1.2, 1.2), "z_range": (-0.4, 0.4), "resolution": 6},

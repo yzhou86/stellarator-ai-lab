@@ -50,7 +50,11 @@ def run_workflow(state: AgentState) -> SimulationResult:
         state.status = "running"
         state.log("Master Agent", "用户请求已接收，开始解析仿真意图。")
         state.intent = physics_agent.understand_intent(state)
-        state.log("Master Agent", f"意图识别完成：{', '.join(state.intent['tasks'])}；置信度 {state.intent['confidence']:.2f}")
+        state.log(
+            "Master Agent",
+            f"意图识别完成：{', '.join(state.intent['tasks'])}；置信度 {state.intent['confidence']:.2f}"
+            + (f"；{state.intent['planner']}" if state.intent.get("llm_used") else ""),
+        )
 
         state.physics_model = physics_agent.validate_physics(state)
         state.log("Physics Agent", f"物理模型选定：{state.physics_model['model_type']}")

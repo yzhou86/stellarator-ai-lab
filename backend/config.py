@@ -3,7 +3,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+
 DATA_DIR = ROOT / "data"
 RESULT_DIR = DATA_DIR / "results"
 EXPERIMENT_DIR = DATA_DIR / "experiments"

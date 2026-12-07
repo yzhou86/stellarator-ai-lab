@@ -68,14 +68,18 @@ PYTHONPATH=. python scripts/run_demo.py
 
 不配置 API Key 时，系统使用**确定性离线规划器**，所有仿真照常运行。
 
-如需 LLM 仅做报告语言润色：
+当前项目已配置阿里云千问 OpenAI 兼容接口（DashScope），模型 `qwen3.8-flash`。配置位于 `.env`（已被 `.gitignore` 忽略）：
 
 ```bash
-cp .env.example .env
-# 编辑 .env，设置 STELLARATOR_LLM_API_KEY 等
+STELLARATOR_LLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+STELLARATOR_LLM_MODEL=qwen3.8-flash
 ```
 
-安全约束：LLM 只接收已计算事实 JSON，系统提示禁止新增或改动任何数值、单位与求解器名称；LLM 不参与物理计算。
+LLM 现在参与：
+- 自然语言意图解析（严格 JSON 输出 + Pydantic 参数校验，不合法值自动回退到确定性解析）
+- 科学报告语言润色
+
+安全约束：LLM 只接收已计算事实 JSON，系统提示禁止新增或改动任何数值、单位与求解器名称；LLM 不参与物理计算。无 API Key 时自动回退到确定性离线规划器。
 
 ---
 
