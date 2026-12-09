@@ -4,6 +4,8 @@
 
 > 核心理念：**AI 负责理解和编排，物理求解器负责计算，数值验证负责保证可信，Web 可视化负责解释。**
 
+> 公式说明：本 README 的块级公式使用 GitHub 原生支持的 `math` 代码围栏，以保证在 GitHub 页面稳定渲染；行内变量仍使用 `$...$`。若某些 Markdown 客户端不渲染，可查看 `docs/` 中的纯文本版本。
+
 Stellarator AI Lab 是一个面向科学计算学习与研究的交互式实验平台。用户用自然语言描述研究需求，系统自动完成「意图理解 → 物理建模 → 仿真规划 → Tool 调用 → 数值计算 → 数据分析 → 科学解释 → 可视化报告」的完整链路。
 
 本平台**不是**商业聚变堆设计工具，而是一个从基础磁场计算开始、逐步建立真实可验证仿真能力的科研原型。当前实现覆盖原始需求文档的 **Phase 1（基础仿真平台）** 与 **Phase 2（AI Agent）**，并提供 Phase 3/4 的适配器与 AI 模块入口。
@@ -120,9 +122,9 @@ User Natural Language Prompt
 
 带电粒子在磁场中受到洛伦兹力：
 
-$$
+```math
 \mathbf{F} = q(\mathbf{E} + \mathbf{v} \times \mathbf{B})
-$$
+```
 
 在只有磁场的情况下，粒子会绕磁力线做回旋运动，同时沿磁力线自由运动。因此，**磁场结构决定了粒子能否被约束在有限空间内**。
 
@@ -135,23 +137,23 @@ $$
 
 项目采用右手笛卡尔坐标 $(x,y,z)$，其中 $z$ 为竖直方向。环向坐标定义为：
 
-$$
+```math
 R = \sqrt{x^2 + y^2}
-$$
+```
 
-$$
-\phi = \operatorname{atan2}(y, x)
-$$
+```math
+\phi = \mathrm{atan2}(y, x)
+```
 
 磁轴附近常用局部极坐标：
 
-$$
+```math
 \rho = \sqrt{(R-R_0)^2 + z^2}
-$$
+```
 
-$$
-\theta = \operatorname{atan2}(z, R-R_0)
-$$
+```math
+\theta = \mathrm{atan2}(z, R-R_0)
+```
 
 其中 $R_0$ 是大半径（Major Radius），$a$ 是特征小半径（Minor Radius）。
 
@@ -159,13 +161,13 @@ $$
 
 电流元 $I\,d\mathbf{l}$ 在空间点 $\mathbf{r}$ 产生的磁场由毕奥-萨伐尔定律给出：
 
-$$
+```math
 \mathbf{B}(\mathbf{r}) =
 \frac{\mu_0 I}{4\pi}
 \oint
 \frac{d\mathbf{l} \times (\mathbf{r} - \mathbf{r}')}
 {|\mathbf{r} - \mathbf{r}'|^3}
-$$
+```
 
 其中：
 
@@ -191,9 +193,9 @@ B += mu0 * I / (4*pi) * np.sum(np.cross(dl, d) / |d|**3, axis=1)
 
 **解析基准**：圆形线圈中心轴线上有精确解：
 
-$$
+```math
 B_z(z) = \frac{\mu_0 I R^2}{2(R^2 + z^2)^{3/2}}
-$$
+```
 
 单元测试会把数值积分结果与该公式对比，相对误差超过 2% 即判为失败。这保证磁场计算不是“看起来合理”的随机数。
 
@@ -203,9 +205,9 @@ $$
 
 **1. 环形背景场（教学近似）**
 
-$$
+```math
 B_\phi = B_0 \frac{R_0}{R}
-$$
+```
 
 其中默认 $B_0 = 1.0\ \mathrm{T}$。它模拟托卡马克式环向场随半径衰减的行为，但**不是自洽的仿星器平衡场**。
 
@@ -213,15 +215,15 @@ $$
 
 默认几何是 $N=5$ 个场周期。每条导线沿环向绕行一周，同时在极向绕行 $N$ 圈：
 
-$$
+```math
 \phi = t,\quad
 \theta = N t + \frac{2\pi j}{M}
-$$
+```
 
-$$
+```math
 R(t) = R_0 + a_{\mathrm{coil}}\cos\theta(t),\quad
 z(t) = a_{\mathrm{coil}}\sin\theta(t)
-$$
+```
 
 其中 $j$ 是绕组编号，$M$ 是导线数量。电流沿导线流动，由 Biot-Savart 产生三维磁场。
 
@@ -231,9 +233,9 @@ $$
 
 磁力线定义为处处与磁场矢量相切的曲线：
 
-$$
+```math
 \frac{d\mathbf{r}}{ds} = \frac{\mathbf{B}(\mathbf{r})}{|\mathbf{B}(\mathbf{r})|}
-$$
+```
 
 其中 $s$ 是弧长参数（m）。右端把磁场归一化，因此积分步长直接对应空间长度。
 
@@ -261,15 +263,15 @@ Poincaré 截面是分析磁场拓扑的经典方法：让磁力线反复穿过�
 
 对于具有 $N$ 个场周期的仿星器，对称面为：
 
-$$
+```math
 \phi = \phi_0 + \frac{2\pi k}{N}
-$$
+```
 
 实现中使用事件函数：
 
-$$
+```math
 g(s) = \sin\left(\frac{N(\phi-\phi_0)}{2}\right)
-$$
+```
 
 当 $g(s)=0$ 时，求解器记录交点。这比简单“取轨迹上靠近某个平面的点”更准确。
 
@@ -281,9 +283,9 @@ $$
 
 **旋转变换**定义为磁力线每绕环一周在极向转过的圈数：
 
-$$
+```math
 \iota = \frac{\Delta\theta}{2\pi}
-$$
+```
 
 项目中用交点处极角对环向角做线性回归估计 $\iota$。它是衡量仿星器约束能力的重要参数。
 
@@ -293,13 +295,13 @@ $$
 
 理想 MHD 平衡满足力平衡条件：
 
-$$
+```math
 \mathbf{J} \times \mathbf{B} = \nabla p
-$$
+```
 
-$$
+```math
 \nabla \cdot \mathbf{B} = 0
-$$
+```
 
 其中 $\mathbf{J}$ 是电流密度，$p$ 是等离子体压力。专业求解器（DESC、VMEC++）会求解真实的磁通面、磁轴与压力分布。
 
@@ -313,9 +315,9 @@ $$
 
 **优化**：使用 SciPy 的 `differential_evolution` 或 `Nelder-Mead`，对线圈倾角与电流进行真实场计算下的目标函数优化。目标函数例如：
 
-$$
+```math
 J_{\mathrm{uniformity}} = \frac{\mathrm{std}(|\mathbf B|)}{\mathrm{mean}(|\mathbf B|)}
-$$
+```
 
 该指标是数学演示指标，不代表真实聚变性能或准对称性。
 
@@ -327,9 +329,9 @@ $$
 
 AI Agent 可以在给定初始构型下，自动调整三个设计变量：线圈倾角 `tilt_amplitude`、线圈电流 `coil_current`、线圈半径缩放 `coil_radius_scale`，以最小化真实 Biot-Savart 场计算得到的目标函数：
 
-$$
+```math
 J = \frac{\mathrm{std}(|\mathbf B|)}{\mathrm{mean}(|\mathbf B|)}
-$$
+```
 
 采样点位于等离子体区域，目标值越小表示场均匀性越好。**每个候选设计都会真正重建线圈并计算磁场，不使用合成目标函数。**
 
@@ -337,29 +339,29 @@ $$
 
 用高斯过程作为目标函数的概率代理模型，采用 RBF 核：
 
-$$
+```math
 k(\mathbf x, \mathbf x') = \exp\left(-\frac{\|\mathbf x - \mathbf x'\|^2}{2l^2}\right)
-$$
+```
 
 给定观测集 $(\mathbf X, \mathbf y)$，后验均值与方差为：
 
-$$
+```math
 \mu(\mathbf x_*) = \bar y + \mathbf k_*^\top (K + \sigma^2 I)^{-1}(\mathbf y - \bar y)
-$$
+```
 
-$$
+```math
 \sigma^2(\mathbf x_*) = k(\mathbf x_*,\mathbf x_*) - \mathbf v^\top \mathbf v,\quad \mathbf v = L^{-1}\mathbf k_*
-$$
+```
 
 其中 $K = LL^\top$ 为 Cholesky 分解。采集函数使用 Expected Improvement：
 
-$$
+```math
 \mathrm{EI}(\mathbf x) = (\eta - \mu(\mathbf x) - \xi)\Phi(z) + \sigma(\mathbf x)\phi(z)
-$$
+```
 
-$$
+```math
 z = \frac{\eta - \mu(\mathbf x) - \xi}{\sigma(\mathbf x)}
-$$
+```
 
 其中 $\eta$ 是当前最优观测值。Agent 用 EI 选择下一个真实求解器评估点，逐步更新后验。
 
@@ -367,15 +369,15 @@ $$
 
 把归一化设计空间离散为 $B^3$ 个状态，每个状态有 27 个动作（三个参数分别取 −1/0/+1  perturbations）。使用 ε-greedy 探索与时序差分更新：
 
-$$
+```math
 Q(s,a) \leftarrow Q(s,a) + \alpha\left[r + \gamma \max_{a'}Q(s',a') - Q(s,a)\right]
-$$
+```
 
 奖励来自真实目标函数的相对改善：
 
-$$
+```math
 r = \mathrm{clip}\left(\frac{J_{\mathrm{initial}} - J_{\mathrm{next}}}{J_{\mathrm{initial}}}, -1, 1\right)
-$$
+```
 
 记录每个 episode 的累计奖励、最优目标值与 Q 表统计。最后 Agent 对比初始构型、贝叶斯最优、RL 最优，给出推荐方案。
 
