@@ -85,7 +85,35 @@ def generate_report(state: AgentState) -> str:
     if "surrogate" in metrics:
         lines.append(f"- 代理模型测试集 R² = {metrics['surrogate']['test_r2']:.4f}，训练数据来自 {metrics['surrogate']['solver_calls']} 次求解器调用。")
 
-    lines.extend(["", "## 6. 物理解释", ""])
+    if "bayesian_design" in metrics or "rl_design" in metrics:
+        lines.extend(
+            [
+                "",
+                "## 6. AI 驱动自动设计（贝叶斯分析 + 强化学习）",
+                "",
+                "- 设计变量：`tilt_amplitude_rad`、`coil_current_A`、`coil_radius_scale`。",
+                "- 目标函数：`std(|B|)/mean(|B|)`，在等离子体区域真实采样点上由 Biot-Savart 求解器计算，数值越小表示场均匀性越好。",
+                "- 贝叶斯部分使用 RBF 高斯过程建模目标函数，并通过 Expected Improvement 采集函数选择下一次真实求解器调用。",
+                "- 强化学习部分使用表格型 Q-learning，在离散化设计空间中以 ε-greedy 探索，奖励来自真实目标函数的相对改善。",
+            ]
+        )
+        if "bayesian_design" in metrics:
+            m = metrics["bayesian_design"]
+            lines.append(
+                f"- 贝叶斯优化：初始目标 {m['initial_objective']:.5f} → 最优 {m['best_objective']:.5f}，改善 {m['improvement_percent']:.1f}%；最优处后验标准差 {m['posterior_std_at_best']:.5f}，共 {m['solver_calls']} 次真实场计算。"
+            )
+        if "rl_design" in metrics:
+            m = metrics["rl_design"]
+            lines.append(
+                f"- 强化学习：初始目标 {m['initial_objective']:.5f} → 最优 {m['best_objective']:.5f}，改善 {m['improvement_percent']:.1f}%；{m['episodes']} 个 episode，累计奖励 {m['total_reward']:.3f}。"
+            )
+        if "design_recommendation" in metrics:
+            m = metrics["design_recommendation"]
+            lines.append(
+                f"- 推荐方案：`{m['recommended_strategy']}`，目标 {m['recommended_objective']:.5f}，相对初始改善 {m['improvement_vs_initial_percent']:.1f}%。"
+            )
+
+    lines.extend(["", "## 7. 物理解释", ""])
     lines.append(
         "仿星器依靠三维线圈产生具有旋转变换的磁场，使磁力线在环向前进的同时绕磁轴极向转动，"
         "从而形成嵌套磁通面并约束带电粒子。Poincaré 截面上的闭合曲线对应较好的磁通面；"
@@ -97,7 +125,7 @@ def generate_report(state: AgentState) -> str:
     lines.extend(
         [
             "",
-            "## 7. 模型局限与下一步建议",
+            "## 8. 模型局限与下一步建议",
             "",
         ]
         + [f"- {item}" for item in state.analysis["limitations"]]

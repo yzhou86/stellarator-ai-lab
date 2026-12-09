@@ -25,7 +25,14 @@ _LOCK = threading.Lock()
 
 DEMO_PROMPT = (
     "Build a five-period stellarator, calculate its magnetic field, trace field lines, "
-    "generate Poincare sections, and explain the magnetic confinement structure."
+    "generate Poincare sections, then use Bayesian analysis and reinforcement learning "
+    "to automatically tune coil parameters, compare the designs and recommend the best "
+    "magnetic field configuration."
+)
+
+DESIGN_DEMO_PROMPT = (
+    "基于当前五周期仿星器初始构型，使用贝叶斯分析和强化学习自动调整线圈参数，"
+    "寻找场均匀性目标下的最佳磁场设计方案，并对比两种方法的优化过程。"
 )
 
 
@@ -116,11 +123,10 @@ async def get_simulation(simulation_id: str) -> dict:
     return job
 
 
-@router.post("/demo/run")
-async def run_demo() -> dict:
-    cached = experiment_repository.get_demo_cache("demo")
+async def _run_cached_demo(cache_key: str, prompt: str, tasks: list[str]) -> dict:
+    cached = experiment_repository.get_demo_cache(cache_key)
     if cached and cached["result"].get("status") == "completed":
-        result = _mark_cached(cached, "demo")
+        result = _mark_cached(cached, cache_key)
         return {
             "simulation_id": result["simulation_id"],
             "status": "completed",
@@ -130,17 +136,34 @@ async def run_demo() -> dict:
             "poll_url": f"/api/simulations/{result['simulation_id']}",
         }
     return await create_simulation(
-        SimulationRequest(
-            prompt=DEMO_PROMPT,
-            tasks=["model", "field", "trace", "poincare"],
-            cache_key="demo",
-        )
+        SimulationRequest(prompt=prompt, tasks=tasks, cache_key=cache_key)
+    )
+
+
+@router.post("/demo/run")
+async def run_demo() -> dict:
+    return await _run_cached_demo(
+        "demo_v2",
+        DEMO_PROMPT,
+        ["model", "field", "trace", "poincare", "bayesian", "rl"],
+    )
+
+
+@router.post("/design-demo/run")
+async def run_design_demo() -> dict:
+    return await _run_cached_demo(
+        "design_demo", DESIGN_DEMO_PROMPT, ["model", "bayesian", "rl"]
     )
 
 
 @router.delete("/demo/cache")
 async def clear_demo_cache() -> dict:
-    return {"cleared": experiment_repository.clear_demo_cache("demo")}
+    return {"cleared": experiment_repository.clear_demo_caches("demo")}
+
+
+@router.delete("/design-demo/cache")
+async def clear_design_demo_cache() -> dict:
+    return {"cleared": experiment_repository.clear_demo_cache("design_demo")}
 
 
 @router.get("/visualization/overview")
@@ -242,5 +265,24 @@ async def list_tools() -> list[ToolDefinition]:
             name="train_surrogate_model",
             description="Train a polynomial surrogate on solver-generated samples",
             input_schema={},
+        ),
+        ToolDefinition(
+            name="bayesian_optimize_design",
+            description="Gaussian-process Bayesian optimization with Expected Improvement on real field evaluations",
+            input_schema={"n_initial": "int", "n_iterations": "int", "sample_points": "int"},
+            units={"objective": "dimensionless"},
+            limitations="Mathematical field-uniformity metric, not fusion performance.",
+        ),
+        ToolDefinition(
+            name="reinforce_design_tuning",
+            description="Tabular Q-learning agent that tunes coil parameters with real solver rewards",
+            input_schema={"episodes": "int", "horizon": "int", "alpha": "float", "gamma": "float"},
+            units={"reward": "dimensionless"},
+            limitations="Demonstration RL on a discretized design space.",
+        ),
+        ToolDefinition(
+            name="compare_design_strategies",
+            description="Compare Bayesian, RL and initial designs using computed objectives",
+            input_schema={"bayesian": "object", "rl": "object"},
         ),
     ]

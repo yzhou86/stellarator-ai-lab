@@ -15,6 +15,7 @@ def create_stellarator_model(parameters: dict) -> dict:
         field_periods=params.field_periods,
         coil_count=params.coil_count,
         coil_current=params.coil_current,
+        coil_radius_scale=params.coil_radius_scale,
         tilt_amplitude=params.tilt_amplitude,
         segments_per_coil=params.segments_per_coil,
         geometry_type=params.geometry_type,
@@ -26,6 +27,7 @@ def create_stellarator_model(parameters: dict) -> dict:
             "minor_radius_m": params.minor_radius,
             "field_periods": params.field_periods,
             "coil_count": params.coil_count,
+            "coil_radius_scale": params.coil_radius_scale,
             "geometry_type": params.geometry_type,
             "coil_circumference_m": float(
                 np.linalg.norm(np.diff(coil_set.coils[0].points, axis=0), axis=1).sum()

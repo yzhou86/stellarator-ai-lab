@@ -16,6 +16,11 @@ from ..schemas.tool import ToolCallRecord
 from ..storage import experiment_repository
 from ..storage.result_store import save_full_result
 from ..storage.scientific_data import save_arrays
+from ..tools.bayesian_design import (
+    bayesian_optimize_design,
+    compare_design_strategies,
+    reinforce_design_tuning,
+)
 from ..tools.coil_generator import generate_magnetic_coils
 from ..tools.equilibrium_solver import solve_mhd_equilibrium
 from ..tools.field_line_tracer import trace_magnetic_field_lines
@@ -41,6 +46,9 @@ def _summary(name: str, output: dict) -> dict:
         "solve_mhd_equilibrium": ["solver", "status", "is_mhd_equilibrium"],
         "optimize_stellarator_configuration": ["objective_before", "objective_after", "evaluation_count"],
         "train_surrogate_model": ["test_r2", "training_samples", "test_samples"],
+        "bayesian_optimize_design": ["best_objective", "improvement_percent", "solver_calls"],
+        "reinforce_design_tuning": ["best_objective", "improvement_percent", "total_reward"],
+        "compare_design_strategies": ["recommended_strategy", "recommended_objective"],
     }.get(name, [])
     return {key: output[key] for key in keys if key in output}
 
@@ -90,6 +98,14 @@ def run_workflow(state: AgentState) -> SimulationResult:
                     output = optimize_stellarator_configuration(params, state.magnetic_model, model_params)
                 elif name == "train_surrogate_model":
                     output = train_surrogate_model(model_params)
+                elif name == "bayesian_optimize_design":
+                    output = bayesian_optimize_design(params, model_params)
+                elif name == "reinforce_design_tuning":
+                    output = reinforce_design_tuning(params, model_params)
+                elif name == "compare_design_strategies":
+                    output = compare_design_strategies(
+                        state.results["bayesian"], state.results["rl"]
+                    )
                 else:
                     raise ValueError(f"未注册的 Tool: {name}")
 

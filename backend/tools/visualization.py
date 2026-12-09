@@ -163,6 +163,87 @@ def optimization_figure(optimization: dict) -> dict:
     }
 
 
+def bayesian_figure(bayesian: dict) -> dict:
+    history = bayesian["history"]
+    iterations = [h["iteration"] for h in history]
+    return {
+        "data": [
+            {
+                "type": "scatter",
+                "mode": "markers",
+                "name": "Evaluated objective",
+                "x": iterations,
+                "y": [h["objective"] for h in history],
+                "marker": {"color": "#7e96b8", "size": 6},
+            },
+            {
+                "type": "scatter",
+                "mode": "lines+markers",
+                "name": "Best so far",
+                "x": iterations,
+                "y": [h["best_so_far"] for h in history],
+                "line": {"color": "#4cc9f0", "width": 3},
+                "marker": {"size": 5},
+            },
+        ],
+        "layout": _layout(
+            title="Bayesian Optimization: GP + Expected Improvement",
+            xaxis={"title": "Real solver evaluation"},
+            yaxis={"title": "Objective (lower is better)"},
+        ),
+    }
+
+
+def reinforcement_figure(rl: dict) -> dict:
+    episodes = list(range(1, len(rl["learning_curve"]) + 1))
+    return {
+        "data": [
+            {
+                "type": "scatter",
+                "mode": "lines+markers",
+                "name": "Best objective",
+                "x": episodes,
+                "y": rl["learning_curve"],
+                "line": {"color": "#f72585", "width": 3},
+            },
+            {
+                "type": "bar",
+                "name": "Episode reward",
+                "x": episodes,
+                "y": rl["cumulative_rewards"],
+                "marker": {"color": "rgba(6,214,160,0.45)"},
+                "yaxis": "y2",
+            },
+        ],
+        "layout": _layout(
+            title="Reinforcement Learning: Tabular Q-learning",
+            xaxis={"title": "Episode"},
+            yaxis={"title": "Objective (lower is better)"},
+            yaxis2={"title": "Cumulative reward", "overlaying": "y", "side": "right", "showgrid": False},
+        ),
+    }
+
+
+def design_comparison_figure(comparison: dict) -> dict:
+    candidates = comparison["candidates"]
+    return {
+        "data": [
+            {
+                "type": "bar",
+                "x": [c["strategy"] for c in candidates],
+                "y": [c["objective"] for c in candidates],
+                "marker": {"color": ["#7e96b8", "#4cc9f0", "#f72585"]},
+                "text": [f"{c['objective']:.5f}" for c in candidates],
+                "textposition": "outside",
+            }
+        ],
+        "layout": _layout(
+            title=f"Recommended design: {comparison['recommended_strategy']}",
+            yaxis={"title": "Objective (lower is better)"},
+        ),
+    }
+
+
 def generate_simulation_visualization(results: dict) -> dict:
     figures: dict[str, dict] = {}
     if "model" in results and "coils" in results:
@@ -178,4 +259,10 @@ def generate_simulation_visualization(results: dict) -> dict:
         figures["field_slice"] = field_slice_figure(results["field"])
     if "optimization" in results:
         figures["optimization"] = optimization_figure(results["optimization"])
+    if "bayesian" in results:
+        figures["bayesian"] = bayesian_figure(results["bayesian"])
+    if "rl" in results:
+        figures["rl"] = reinforcement_figure(results["rl"])
+    if "compare" in results:
+        figures["design_comparison"] = design_comparison_figure(results["compare"])
     return figures

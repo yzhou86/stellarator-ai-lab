@@ -27,6 +27,7 @@ Stellarator AI Lab 是一个面向科学计算学习与研究的交互式实验�
 13. [当前局限与路线图](#13-当前局限与路线图)
 14. [目录结构](#14-目录结构)
 15. [测试](#15-测试)
+16. [知识中心详解](#16-知识中心详解)
 
 ---
 
@@ -322,6 +323,64 @@ $$
 
 **PINN / Neural Operator** 在文档中给出原理与路线，当前代码保留模块入口，不作为生产求解器。
 
+### 3.9 贝叶斯分析与强化学习自动设计
+
+AI Agent 可以在给定初始构型下，自动调整三个设计变量：线圈倾角 `tilt_amplitude`、线圈电流 `coil_current`、线圈半径缩放 `coil_radius_scale`，以最小化真实 Biot-Savart 场计算得到的目标函数：
+
+$$
+J = \frac{\mathrm{std}(|\mathbf B|)}{\mathrm{mean}(|\mathbf B|)}
+$$
+
+采样点位于等离子体区域，目标值越小表示场均匀性越好。**每个候选设计都会真正重建线圈并计算磁场，不使用合成目标函数。**
+
+**贝叶斯优化（Gaussian Process + Expected Improvement）**
+
+用高斯过程作为目标函数的概率代理模型，采用 RBF 核：
+
+$$
+k(\mathbf x, \mathbf x') = \exp\left(-\frac{\|\mathbf x - \mathbf x'\|^2}{2l^2}\right)
+$$
+
+给定观测集 $(\mathbf X, \mathbf y)$，后验均值与方差为：
+
+$$
+\mu(\mathbf x_*) = \bar y + \mathbf k_*^\top (K + \sigma^2 I)^{-1}(\mathbf y - \bar y)
+$$
+
+$$
+\sigma^2(\mathbf x_*) = k(\mathbf x_*,\mathbf x_*) - \mathbf v^\top \mathbf v,\quad \mathbf v = L^{-1}\mathbf k_*
+$$
+
+其中 $K = LL^\top$ 为 Cholesky 分解。采集函数使用 Expected Improvement：
+
+$$
+\mathrm{EI}(\mathbf x) = (\eta - \mu(\mathbf x) - \xi)\Phi(z) + \sigma(\mathbf x)\phi(z)
+$$
+
+$$
+z = \frac{\eta - \mu(\mathbf x) - \xi}{\sigma(\mathbf x)}
+$$
+
+其中 $\eta$ 是当前最优观测值。Agent 用 EI 选择下一个真实求解器评估点，逐步更新后验。
+
+**强化学习（Tabular Q-learning）**
+
+把归一化设计空间离散为 $B^3$ 个状态，每个状态有 27 个动作（三个参数分别取 −1/0/+1  perturbations）。使用 ε-greedy 探索与时序差分更新：
+
+$$
+Q(s,a) \leftarrow Q(s,a) + \alpha\left[r + \gamma \max_{a'}Q(s',a') - Q(s,a)\right]
+$$
+
+奖励来自真实目标函数的相对改善：
+
+$$
+r = \mathrm{clip}\left(\frac{J_{\mathrm{initial}} - J_{\mathrm{next}}}{J_{\mathrm{initial}}}, -1, 1\right)
+$$
+
+记录每个 episode 的累计奖励、最优目标值与 Q 表统计。最后 Agent 对比初始构型、贝叶斯最优、RL 最优，给出推荐方案。
+
+**重要边界**：该目标与奖励是简化场均匀性的数学指标，不代表真实聚变性能、准对称性或 MHD 稳定性。
+
 ---
 
 ## 4. 仿真目标、输入与输出
@@ -339,6 +398,9 @@ $$
 | Equilibrium Solver | 平衡求解 | solver、压力参数 | 求解器状态、通量面 | Pa |
 | Optimization | 参数优化 | 目标函数、算法、迭代数 | Loss 曲线、最优参数 | — |
 | Surrogate | 代理模型 | 模型参数 | R²、MAE、真值/预测 | T |
+| Bayesian Design | 贝叶斯自动寻优 | 初始构型、GP 参数 | 收敛曲线、后验 σ、最优参数 | — |
+| RL Design | 强化学习自动调参 | 初始构型、Q-learning 超参 | episode 奖励、Q 表、最优参数 | — |
+| Design Comparison | 方案推荐 | 贝叶斯/RL 结果 | 推荐策略与目标改善 | — |
 | Visualization | 交互可视化 | 计算结果 | Plotly JSON | — |
 
 ### 4.2 默认仿真参数
@@ -350,6 +412,8 @@ $$
 | `field_periods` | 5 | 场周期数 $N$ |
 | `coil_count` | 10 | 导线/线圈数量 |
 | `coil_current` | 50000 A | 每根导线电流 |
+| `tilt_amplitude` | 0.42 rad | 线圈倾角幅度 |
+| `coil_radius_scale` | 1.8 | 线圈半径相对小半径的缩放 |
 | `segments_per_coil` | 160 | 每根导线离散段数 |
 | `background_field` | 1.0 T | 环形背景场 $B_0$ |
 | trace `max_length` | 100 m | 磁力线最大积分弧长 |
@@ -430,6 +494,27 @@ $$
 
 - **目标**：用真实求解器数据训练并验证代理模型。
 - **输出**：$R^2$、MAE、测试集真值与预测值。
+
+#### `bayesian_optimize_design`
+
+- **目标**：在初始构型约束下用贝叶斯分析自动寻找场均匀性最优设计。
+- **输入**：`n_initial`, `n_iterations`, `n_candidates`, `sample_points`, `length_scale`, `noise`
+- **输出**：GP 收敛历史、每次真实求解器评估的目标值、最优设计参数、后验均值/标准差、EI、改善百分比。
+- **方法**：RBF 高斯过程 + Expected Improvement。
+- **验证状态**：`Approximate`。
+
+#### `reinforce_design_tuning`
+
+- **目标**：用强化学习 Agent 在设计空间中试错学习最优参数。
+- **输入**：`episodes`, `horizon`, `alpha`, `gamma`, `epsilon_start/min/decay`, `state_bins`, `sample_points`
+- **输出**：每个 episode 的累计奖励、学习曲线、Q 表统计、最优设计与改善百分比。
+- **方法**：表格型 Q-learning + ε-greedy。
+- **验证状态**：`Approximate`。
+
+#### `compare_design_strategies`
+
+- **目标**：比较初始构型、贝叶斯最优与 RL 最优，并推荐目标值最低的方案。
+- **输出**：候选列表、推荐策略、推荐参数、相对初始改善百分比。
 
 ---
 
@@ -542,7 +627,7 @@ results / analysis / visualizations / report
 software_versions
 ```
 
-**Demo 缓存**：首次完整 Demo 会把结果写入 `demo_cache`。重启后再次点击 `Run Stellarator Demo` 会秒级返回缓存结果，并在页面、日志和响应中明确标注“来自 SQLite 缓存，未重新计算”。调用 `DELETE /api/demo/cache` 或前端“清缓存重算 Demo”可强制重算。
+**Demo 缓存**：首次完整 Demo 会把结果写入 `demo_cache`。重启后再次点击 `Run Full Demo（含 AI 设计）` 会秒级返回缓存结果，并在页面、日志和响应中明确标注“来自 SQLite 缓存，未重新计算”。缓存键为 `demo_v2`（区别于旧版仅含磁场计算的 `demo`）；调用 `DELETE /api/demo/cache` 或前端“清缓存重算 Demo”会清除全部 demo 缓存。
 
 ---
 
@@ -578,7 +663,7 @@ docker compose up --build
 
 ## 9. 一键 Demo
 
-打开首页或 AI Simulation Studio，点击 **Run Stellarator Demo**。
+打开首页或 AI Simulation Studio，点击 **Run Full Demo（含 AI 设计）**。
 
 系统真实执行：
 
@@ -587,9 +672,12 @@ docker compose up --build
 3. `calculate_magnetic_field` — Biot-Savart 磁场网格
 4. `trace_magnetic_field_lines` — RK45 磁力线
 5. `generate_poincare_section` — 对称面交点与旋转变换
-6. `Analysis Agent` — 指标、warnings、局限
-7. `Explanation Agent` — 科学报告（LLM 可选润色）
-8. 结果写入 SQLite 与 NPZ/JSON
+6. `bayesian_optimize_design` — GP 贝叶斯优化，逐次调用真实求解器
+7. `reinforce_design_tuning` — Q-learning Agent 自动调参
+8. `compare_design_strategies` — 初始 / 贝叶斯 / RL 方案对比与推荐
+9. `Analysis Agent` — 指标、warnings、局限
+10. `Explanation Agent` — 科学报告（LLM 可选润色，含 AI 自动设计章节）
+11. 结果写入 SQLite 与 NPZ/JSON
 
 命令行运行：
 
@@ -598,6 +686,19 @@ PYTHONPATH=. python scripts/run_demo.py
 ```
 
 默认 Demo 完整计算约 30 秒；命中缓存时约 0.03 秒。
+
+### AI Design Demo
+
+在 AI Simulation Studio 点击 **Run AI Design Demo**（或在 Optimization Lab 点击“贝叶斯 + RL 联合设计”），系统会真实执行：
+
+1. `create_stellarator_model` — 初始五周期构型
+2. `bayesian_optimize_design` — GP 贝叶斯优化，逐次调用真实 Biot-Savart 求解器
+3. `reinforce_design_tuning` — Q-learning Agent 在离散设计空间中试错学习
+4. `compare_design_strategies` — 对比初始/贝叶斯/RL 三种设计并推荐
+5. 可视化：贝叶斯收敛曲线、RL 学习曲线、方案对比柱状图
+6. 报告中新增“AI 驱动自动设计”章节
+
+该 Demo 同样支持 SQLite 缓存（`design_demo` 键），可通过 `DELETE /api/design-demo/cache` 强制重算。
 
 ---
 
@@ -613,7 +714,7 @@ PYTHONPATH=. python scripts/run_demo.py
 | MHD Equilibrium | 求解器安装状态、简化模型结果、明确区分 |
 | Optimization Lab | 目标函数、Loss 曲线、最优参数对比 |
 | AI Scientific Computing | 代理模型训练与测试集对比 |
-| Physics Knowledge Center | 7 章物理教程、公式与实验入口 |
+| Physics Knowledge Center | 10 章结构化知识库（含贝叶斯/强化学习）、公式、代码与实验入口 |
 | Experiment History | 实验列表与完整报告 |
 | System Architecture | 架构层、Tool 列表、运行环境 |
 
@@ -627,6 +728,8 @@ PYTHONPATH=. python scripts/run_demo.py
 |---|---|
 | `POST /api/demo/run` | 启动完整 Demo（命中缓存则秒级返回） |
 | `DELETE /api/demo/cache` | 清除 Demo 缓存并强制重算 |
+| `POST /api/design-demo/run` | 启动贝叶斯 + RL 自动设计 Demo |
+| `DELETE /api/design-demo/cache` | 清除自动设计 Demo 缓存 |
 | `POST /api/simulations` | 启动自定义仿真 |
 | `GET /api/simulations/{id}` | 查询任务状态与实时日志 |
 | `GET /api/results/{id}` | 获取完整结果 JSON |
@@ -672,6 +775,9 @@ PYTHONPATH=. python scripts/run_demo.py
 - Tool 参数 Schema 校验
 - Agent Workflow 端到端测试
 - SQLite 完整结果入库测试
+- 贝叶斯优化真实评估与后验统计测试
+- 强化学习学习曲线单调性与 Q 表更新测试
+- Agent 编排贝叶斯 + RL 工具端到端测试
 
 ### 12.3 结果解释边界
 
@@ -695,6 +801,8 @@ PYTHONPATH=. python scripts/run_demo.py
 - Agent 工作流、Tool Calling、实时日志
 - 内置 Demo、SQLite/NPZ/JSON 持久化、Demo 缓存
 - 大模型意图解析与报告润色
+- 贝叶斯分析（GP + EI）与强化学习（Q-learning）驱动的自动设计寻优
+- AI Design Demo：收敛曲线、学习曲线、方案对比与推荐
 
 ### 已提供入口但未完成真实调用（Phase 3 / 4）
 
@@ -723,10 +831,10 @@ stellarator-ai-lab/
 |   +-- config.py                配置、安全上限、.env 加载
 |   +-- agents/                  Master/Physics/Planner/Analysis/Explanation + workflow
 |   +-- api/                     simulation / experiments / agents routers
-|   +-- tools/                   10 个注册 Physics Tool
+|   +-- tools/                   13 个注册 Physics Tool（含贝叶斯/RL/对比）
 |   +-- physics/                 常数、坐标、Biot-Savart、场模型、ODE、验证
 |   +-- solvers/                 DESC / SIMSOPT / VMEC++ 检测 Adapter
-|   +-- ml/                      代理模型
+|   +-- ml/                      真实场评估器、贝叶斯优化、Q-learning、代理模型
 |   +-- storage/                 SQLite / NPZ / JSON / Demo 缓存
 |   +-- schemas/                 Pydantic 参数与结果 Schema
 |   +-- prompts/                 Agent 提示词模板
@@ -763,7 +871,7 @@ stellarator-ai-lab/
 .venv/bin/python -m pytest backend/tests -q
 ```
 
-当前结果：`11 passed`。
+当前结果：`15 passed`。
 
 覆盖：
 
@@ -775,3 +883,90 @@ stellarator-ai-lab/
 - Pydantic Schema 校验
 - Agent Workflow 端到端
 - SQLite 完整结果入库
+- 贝叶斯优化真实评估与后验统计
+- 强化学习学习曲线单调性与 Q 表更新
+- Agent 编排贝叶斯 + RL 工具端到端
+
+---
+
+## 16. 知识中心详解
+
+Web 前端的 **Physics Knowledge Center** 已升级为结构化知识库：`frontend/src/data/knowledge.ts` 定义 10 个章节、28 个知识点。每个知识点都包含中文解释、英文术语、数学公式、符号说明、物理意义、与仿星器的关系、Python 代码示意与对应仿真实验入口。页面支持搜索、章节筛选与一键展开全部。
+
+下面给出 README 版提要，便于离线阅读。
+
+### 16.1 Chapter 1 · 磁约束核聚变（Magnetic Confinement Fusion）
+
+- **核聚变与能量增益 Q**：`D + T → He4 (3.5 MeV) + n (14.1 MeV)`。Q 是聚变功率与外部加热功率之比；劳森判据 `nτT` 衡量温度、密度与约束时间的综合要求。α 粒子自加热，中子在包层中沉积能量并增殖氚。
+- **洛伦兹力与回旋运动**：`F = q(E + v×B)`，`ω_c = |q|B/m`，`r_L = v⊥/ω_c`。磁场不做功，只改变方向；粒子沿磁力线自由运动、垂直方向回旋。仿星器通过改变磁力线走向来抑制漂移。
+- **托卡马克 vs 仿星器**：托卡马克用等离子体电流 `I_p` 产生极向场，`ι = 1/q`；仿星器用外部三维线圈直接产生旋转变换，无需大电流，因此更适合稳态运行。
+
+### 16.2 Chapter 2 · 磁场基础（Magnetic Field Fundamentals）
+
+- **磁场与磁通量**：`Φ = ∫ B·dA`，且 `∇·B = 0` 表明不存在磁单极子。磁通面是 `ψ = const` 的曲面，粒子被限制在其上时径向输运很弱。
+- **毕奥-萨伐尔定律**：`B(r) = μ0I/4π · ∮ dl×(r−r′)/|r−r′|³`。线圈离散成有限线段后线性叠加。`μ0=4π×10⁻⁷ T·m/A`。解析基准：圆形线圈轴线 `Bz = μ0IR²/(2(R²+z²)^{3/2})`，见 `backend/physics/validation.py`。
+- **环形背景场**：`Bφ = B0R0/R`，是满足无散条件的最简单环向场近似，但不能单独产生旋转变换。代码见 `backend/physics/magnetic_field_models.py::MagneticFieldModel.field_at`。
+
+### 16.3 Chapter 3 · 仿星器几何（Stellarator Geometry）
+
+- **场周期 N**：`φ_k = φ0 + 2πk/N`。五周期意味着磁场绕环重复五次，Poincaré 截面可在 N 个对称面上记录等价交点。周期数决定共振位置与线圈复杂度。
+- **磁轴与磁通面**：磁轴是磁通面的中心闭合曲线，`∇ψ=0`。本项目用几何中心 `(R0, 0)` 近似磁轴，明确标注这不是平衡求解器结果。
+- **螺旋绕组**：`θ = Nφ + 2πj/M`。导线绕环一周同时极向绕 N 圈，产生直接旋转变换。默认 `N=5, M=10`；代码见 `backend/physics/magnetic_field_models.py::build_stellarator_coils`。
+
+### 16.4 Chapter 4 · 磁力线追踪（Field Line Tracing）
+
+- **磁力线方程**：`dr/ds = B/|B|`，`s` 为弧长 [m]。归一化使步长直接对应空间长度。
+- **RK45 自适应积分**：`y_{n+1}=y_n+hΣc_i k_i`，通过局部误差估计调整步长。默认 `rtol=1e-7`、`atol=1e-9`、`max_step=0.12 m`。代码见 `backend/physics/numerical_methods.py::trace_field_line`。
+- **异常终止**：`|B|<1e-8 T` → `low_field`；`R>R_domain` → `out_of_domain`；求解器失败 → `integration_failure`。这些状态会出现在 Tool 输出和报告 warnings 中。
+
+### 16.5 Chapter 5 · Poincaré 截面与拓扑
+
+- **截面定义**：`R=√(x²+y²)`，`φ=atan2(y,x)`，事件函数 `g=sin(N(φ−φ0)/2)=0`。求解器在事件零点记录 `(R,Z)`，比邻近采样更准确。
+- **旋转变换 ι**：`ι ≈ dθ/dφ`。对交点极角做 unwrap 后与环向角线性回归得到 ι。ι 越合理，磁力线越能充分采样极向位置。
+- **磁岛与随机场**：有理面 `ι=m/n` 可能发生共振形成磁岛；多个磁岛重叠导致随机场。本项目用径向标准差 `σ_R` 与最大间隙做启发式分类，状态为 `Approximate`。
+
+### 16.6 Chapter 6 · MHD 平衡（Magnetohydrodynamics）
+
+- **力平衡**：`J×B=∇p`，`∇·B=0`。压力梯度必须由磁场力平衡。
+- **压力剖面**：`p(ψ)=p0(1−ψ)^α`。剖面越陡，自由能越大，越容易驱动不稳定性。
+- **专业求解器边界**：DESC / VMEC++ 未安装时返回 `solver_unavailable` 或 `SimplifiedFieldLineModel`，`is_mhd_equilibrium=false`。绝不用磁力线统计伪装成 MHD 平衡。
+
+### 16.7 Chapter 7 · 数值优化（Numerical Optimization）
+
+- **目标函数**：`J=std(|B|)/mean(|B|)`，在等离子体区域真实采样点上计算。它只是场均匀性代理指标，不代表聚变性能。
+- **Differential Evolution**：`x_new=x_best+F(x_r1−x_r2)`，无需梯度的全局种群算法。作为经典基线，与贝叶斯 / RL 对照。
+- **参数边界**：倾角、电流、半径缩放均限制在安全范围内；所有候选都必须通过 Pydantic Schema 与几何约束。
+
+### 16.8 Chapter 8 · 贝叶斯分析（Bayesian Analysis）
+
+- **高斯过程**：`f(x) ~ GP(m(x), k(x,x′))`。GP 给出预测均值与不确定性，适合昂贵仿真。
+- **RBF 核**：`k(x,x′)=exp(−||x−x′||²/(2l²))`。`l` 越大函数越平滑；太小会过拟合噪声。
+- **后验推断**：`μ(x*)=ȳ+k*ᵀ(K+σ²I)⁻¹(y−ȳ)`，`σ²(x*)=k(x*,x*)−vᵀv`，其中 `K=LLᵀ`，`v=L⁻¹k*`。Cholesky 分解保证数值稳定。
+- **Expected Improvement**：`EI=(η−μ−ξ)Φ(z)+σφ(z)`，`z=(η−μ−ξ)/σ`。Agent 选择 EI 最大的点调用真实求解器，形成“采集→计算→更新后验”闭环。代码见 `backend/ml/design_search.py`。
+
+### 16.9 Chapter 9 · 强化学习（Reinforcement Learning）
+
+- **MDP 建模**：状态 `S` 是离散化归一化设计，动作 `A` 是三个参数分别 −1/0/+1 的扰动，奖励 `R` 来自真实目标改善，折扣因子 `γ` 平衡即时与长期收益。
+- **Q-learning**：`Q(s,a) ← Q(s,a)+α[r+γ·maxQ(s′,a′)−Q(s,a)]`。TD 误差驱动更新，每次更新都对应一次真实 Biot-Savart 计算。
+- **ε-greedy**：以 ε 概率随机探索，否则选择 `argmax Q`；ε 从 0.9 衰减到 0.05，使 Agent 先充分探索、再逐步转向利用。学习曲线、累计奖励与 Q 表非零项均可在 Optimization Lab 查看。
+
+### 16.10 Chapter 10 · AI for Physics
+
+- **PINN**：`L=L_data+λL_PDE+μL_BC`，用自动微分把 PDE 残差加入损失。当前仅作为教学入口，不替代磁场求解器。
+- **Neural Operator**：学习 `Gθ: a(x)→u(x)` 的参数到场映射，可大幅加速重复预测，但必须由传统求解器生成训练数据。
+- **Surrogate Model**：本项目实际运行二阶多项式回归，用真实求解器生成 16 组样本、12 组训练、4 组测试，输出 R² 与 MAE。见 `backend/ml/surrogate.py`。
+
+### 16.11 知识点与实验入口映射
+
+| 章节 | 关键知识点 | Web 实验入口 | 后端实现 |
+|---|---|---|---|
+| 1 磁约束 | Q 值、Lorentz、Tokamak/Stellarator | Studio / 3D Lab | `physics/magnetic_field_models.py` |
+| 2 磁场 | 磁通量、Biot-Savart、Bφ=B0R0/R | Field Explorer | `physics/biot_savart.py` |
+| 3 几何 | 场周期、磁轴、螺旋绕组 | 3D Lab | `physics/magnetic_field_models.py` |
+| 4 磁力线 | ODE、RK45、异常终止 | 3D Lab / Studio | `physics/numerical_methods.py` |
+| 5 拓扑 | Poincaré、ι、磁岛 | Poincare Analysis | `tools/poincare_analyzer.py` |
+| 6 MHD | J×B=∇p、压力剖面 | MHD Equilibrium | `tools/equilibrium_solver.py` |
+| 7 优化 | 目标函数、Differential Evolution | Optimization Lab | `tools/optimization.py` |
+| 8 贝叶斯 | GP、RBF、EI | Optimization Lab / AI Design Demo | `ml/design_search.py` |
+| 9 强化学习 | MDP、Q-learning、ε-greedy | Optimization Lab / AI Design Demo | `ml/design_search.py` |
+| 10 AI4Physics | PINN、Operator、Surrogate | AI Scientific Computing | `ml/surrogate.py` |

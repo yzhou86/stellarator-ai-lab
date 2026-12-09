@@ -16,6 +16,9 @@ TASK_PATTERNS = {
     "equilibrium": r"mhd|平衡|equilibrium|desc|vmec",
     "optimize": r"优化|optimiz",
     "surrogate": r"代理模型|surrogate|机器学习|machine learning|ai\s*科学计算",
+    "bayesian": r"贝叶斯|bayesian|高斯过程|\bgp\b",
+    "rl": r"强化学习|reinforcement|q.learning|bandit|\brl\b",
+    "auto_design": r"自动.{0,4}(设计|调参|寻优)|最佳磁场|智能设计|auto.?design",
 }
 
 
@@ -24,6 +27,10 @@ def understand_intent(state: AgentState) -> dict:
     detected = [name for name, pattern in TASK_PATTERNS.items() if re.search(pattern, prompt)]
     if not detected:
         detected = ["model", "field", "trace", "poincare"]
+
+    if "auto_design" in detected:
+        detected = list(dict.fromkeys(detected + ["bayesian", "rl"]))
+        detected = [task for task in detected if task != "auto_design"]
 
     if state.request.tasks:
         detected = list(dict.fromkeys(state.request.tasks + detected))

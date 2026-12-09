@@ -116,3 +116,11 @@ def clear_demo_cache(cache_key: str = "demo") -> bool:
     with _LOCK, connect() as conn:
         cursor = conn.execute("DELETE FROM demo_cache WHERE cache_key = ?", (cache_key,))
     return cursor.rowcount > 0
+
+
+def clear_demo_caches(prefix: str = "demo") -> bool:
+    with _LOCK, connect() as conn:
+        cursor = conn.execute(
+            "DELETE FROM demo_cache WHERE cache_key LIKE ?", (f"{prefix}%",)
+        )
+    return cursor.rowcount > 0

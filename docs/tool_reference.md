@@ -12,5 +12,8 @@
 | `optimize_stellarator_configuration` | 目标函数、迭代数 | 历史曲线、最优参数 | 数学演示指标 |
 | `generate_simulation_visualization` | 计算结果 | Plotly JSON | Web 前端格式 |
 | `train_surrogate_model` | 模型参数 | R²、MAE、真值/预测 | numpy 最小二乘 |
+| `bayesian_optimize_design` | 初始构型、GP/Iter 参数 | EI 收敛历史、后验 σ、最优参数 | 真实 Biot-Savart 评估 |
+| `reinforce_design_tuning` | 初始构型、RL 超参 | episode 奖励、Q 表统计、最优参数 | 真实 Biot-Savart 奖励 |
+| `compare_design_strategies` | 贝叶斯/RL 结果 | 推荐策略与目标改善 | 仅比较真实目标值 |
 
 完整 Schema 见 `backend/schemas/physics.py`，运行时可访问 `/api/tools`。

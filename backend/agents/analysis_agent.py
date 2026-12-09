@@ -75,6 +75,31 @@ def analyze_results(state: AgentState) -> dict:
             "test_r2": results["surrogate"]["test_r2"],
             "solver_calls": results["surrogate"]["solver_calls"],
         }
+    if "bayesian" in results:
+        bayes = results["bayesian"]
+        metrics["bayesian_design"] = {
+            "initial_objective": bayes["initial_objective"],
+            "best_objective": bayes["best_objective"],
+            "improvement_percent": bayes["improvement_percent"],
+            "posterior_std_at_best": bayes["posterior_std_at_best"],
+            "solver_calls": bayes["solver_calls"],
+        }
+    if "rl" in results:
+        rl = results["rl"]
+        metrics["rl_design"] = {
+            "initial_objective": rl["initial_objective"],
+            "best_objective": rl["best_objective"],
+            "improvement_percent": rl["improvement_percent"],
+            "episodes": len(rl["episodes"]),
+            "total_reward": rl["total_reward"],
+            "solver_calls": rl["solver_calls"],
+        }
+    if "compare" in results:
+        metrics["design_recommendation"] = {
+            "recommended_strategy": results["compare"]["recommended_strategy"],
+            "recommended_objective": results["compare"]["recommended_objective"],
+            "improvement_vs_initial_percent": results["compare"]["improvement_vs_initial_percent"],
+        }
 
     verification = "Approximate"
     if "field" in results and results["field"].get("validation") == "Verified":
@@ -87,5 +112,6 @@ def analyze_results(state: AgentState) -> dict:
             "简化模块化线圈与环形背景场不构成真实仿星器磁平衡。",
             "Poincaré 拓扑分类为启发式分析，不是严格的磁岛证明。",
             "所有结果来自本项目的数值工具，未经专业求解器交叉验证。",
+            "贝叶斯/强化学习优化的是简化场均匀性指标，不代表真实聚变性能或准对称性。",
         ],
     }

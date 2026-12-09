@@ -30,6 +30,9 @@ export const api = {
   runDemo: () =>
     request<{ simulation_id: string; status: string; cached?: boolean; cached_at?: string; result?: SimulationResult }>('/api/demo/run', { method: 'POST' }),
   clearDemoCache: () => request<{ cleared: boolean }>('/api/demo/cache', { method: 'DELETE' }),
+  runDesignDemo: () =>
+    request<{ simulation_id: string; status: string; cached?: boolean; cached_at?: string; result?: SimulationResult }>('/api/design-demo/run', { method: 'POST' }),
+  clearDesignDemoCache: () => request<{ cleared: boolean }>('/api/design-demo/cache', { method: 'DELETE' }),
   fieldQuery: (payload: Record<string, any>) =>
     request<any>('/api/field/query', { method: 'POST', body: JSON.stringify(payload) }),
 }

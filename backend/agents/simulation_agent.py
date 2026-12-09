@@ -12,6 +12,9 @@ TOOL_ORDER = [
     ("equilibrium", "solve_mhd_equilibrium"),
     ("optimize", "optimize_stellarator_configuration"),
     ("surrogate", "train_surrogate_model"),
+    ("bayesian", "bayesian_optimize_design"),
+    ("rl", "reinforce_design_tuning"),
+    ("compare", "compare_design_strategies"),
 ]
 
 
@@ -23,6 +26,10 @@ def plan_simulation(state: AgentState) -> list[dict]:
         tasks.add("trace")
     if "flux" in tasks or "equilibrium" in tasks:
         tasks.add("poincare")
+    if "bayesian" in tasks or "rl" in tasks:
+        tasks.update({"model", "coils"})
+    if "bayesian" in tasks and "rl" in tasks:
+        tasks.add("compare")
 
     body = state.request
     trace_default = {
@@ -50,6 +57,9 @@ def plan_simulation(state: AgentState) -> list[dict]:
         "equilibrium": (body.equilibrium_params.model_dump() if body.equilibrium_params else {"solver": "auto", "pressure_profile": 0.0, "n_flux_surfaces": 5}),
         "optimize": (body.optimization_params.model_dump() if body.optimization_params else {"objective": "field_uniformity", "algorithm": "differential_evolution", "max_iterations": 10, "sample_points": 20}),
         "surrogate": {},
+        "bayesian": (body.bayesian_params.model_dump() if body.bayesian_params else {}),
+        "rl": (body.rl_params.model_dump() if body.rl_params else {}),
+        "compare": {},
     }
     plan = []
     for task, tool_name in TOOL_ORDER:

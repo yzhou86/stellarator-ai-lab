@@ -44,6 +44,7 @@ export default function Dashboard({ onNavigate }: { onNavigate: (p: string) => v
             ['studio', '✦', '自然语言仿真', '输入研究需求，Agent 自动规划并执行工具链'],
             ['lab3d', '◉', '三维磁场实验室', '旋转、缩放、隐藏线圈与磁力线，查看磁场'],
             ['poincare', '◎', 'Poincaré 截面', '观察磁通面、旋转变换与可能的磁岛结构'],
+            ['optimization', '↗', 'AI 自动设计', '贝叶斯分析 + 强化学习自动寻找最佳磁场设计'],
             ['knowledge', '▤', '物理知识中心', '从磁约束到 MHD 平衡的结构化教程'],
           ].map(([id, icon, title, desc]) => (
             <button className="quick-card" key={id} onClick={() => onNavigate(id)}>
@@ -63,6 +64,7 @@ export default function Dashboard({ onNavigate }: { onNavigate: (p: string) => v
           <div><Badge>04</Badge><strong>Poincaré 截面</strong><p>对称面事件检测与旋转变换估计</p></div>
           <div><Badge>05</Badge><strong>Agent 工作流</strong><p>意图识别 → 规划 → Tool Calling → 分析 → 报告</p></div>
           <div><Badge>06</Badge><strong>可追溯实验</strong><p>SQLite 元数据 + NPZ/JSON 原始数据</p></div>
+          <div><Badge>07</Badge><strong>AI 自动设计</strong><p>贝叶斯优化 + Q-learning 驱动真实场计算寻优</p></div>
         </div>
       </Card>
     </div>

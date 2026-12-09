@@ -23,10 +23,10 @@ export default function Studio() {
   }, [])
   const job = useJobPolling(jobId, handleDone)
 
-  const start = async (payload?: Record<string, any>) => {
-    setError(''); setRunning(true); setResult(null); setCachedAt('')
+  const launch = async (runner: () => Promise<any>) => {
+    setError(''); setRunning(true); setResult(null); setCachedAt(''); setJobId(null)
     try {
-      const response: any = payload ? await api.run(payload) : await api.runDemo()
+      const response = await runner()
       if (response.status === 'completed' && response.result) {
         setResult(response.result)
         setCachedAt(response.cached_at || '')
@@ -38,6 +38,10 @@ export default function Studio() {
       setError(e.message); setRunning(false)
     }
   }
+
+  const start = (payload?: Record<string, any>) =>
+    launch(() => (payload ? api.run(payload) : api.runDemo()))
+  const startDesignDemo = () => launch(() => api.runDesignDemo())
 
   const logs = job?.logs || result?.logs || []
   const plan = result?.execution_plan || []
@@ -58,16 +62,21 @@ export default function Studio() {
             <button className="btn primary" disabled={running || !prompt.trim()} onClick={() => start({ prompt })}>
               {running ? '执行中…' : '运行仿真'}
             </button>
-            <button className="btn ghost" disabled={running} onClick={() => start()}>Run Stellarator Demo</button>
+            <button className="btn ghost" disabled={running} onClick={() => start()}>Run Full Demo（含 AI 设计）</button>
+            <button className="btn primary" disabled={running} onClick={startDesignDemo}>Run AI Design Demo</button>
             <button
               className="btn ghost"
               disabled={running}
-              onClick={async () => { await api.clearDemoCache(); setJobId(null); start() }}
+              onClick={async () => { await api.clearDemoCache(); start() }}
               title="清除 SQLite 缓存并重新执行完整计算"
             >
               清缓存重算 Demo
             </button>
           </div>
+          <p className="limit-note">
+            完整 Demo 包含：几何 → 磁场 → 磁力线 → Poincaré → 贝叶斯优化 → 强化学习 → 方案对比 → 报告。
+            AI Design Demo 是只聚焦自动寻优的快捷入口。
+          </p>
           {error && <p className="error-text">{error}</p>}
           <div className="template-list">
             <p className="section-label">内置 Prompt 模板</p>
@@ -146,6 +155,15 @@ export default function Studio() {
           <Card title="磁场截面 |B|" subtitle="来自 3D 网格计算"><Plot figure={result.visualizations?.field_slice} height={360} /></Card>
           <Card title="Poincaré 截面" subtitle="来自实际磁力线交点"><Plot figure={result.visualizations?.poincare} height={360} /></Card>
           <Card title="三维磁力线" subtitle="RK45 自适应积分"><Plot figure={result.visualizations?.field_lines} height={360} /></Card>
+          {result.visualizations?.bayesian && (
+            <Card title="贝叶斯优化收敛" subtitle="GP 后验 + Expected Improvement"><Plot figure={result.visualizations.bayesian} height={360} /></Card>
+          )}
+          {result.visualizations?.rl && (
+            <Card title="强化学习训练" subtitle="Q-learning episode 奖励与目标函数"><Plot figure={result.visualizations.rl} height={360} /></Card>
+          )}
+          {result.visualizations?.design_comparison && (
+            <Card title="设计方案推荐" subtitle="初始 / 贝叶斯 / RL 目标值对比"><Plot figure={result.visualizations.design_comparison} height={360} /></Card>
+          )}
         </div>
       )}
     </div>

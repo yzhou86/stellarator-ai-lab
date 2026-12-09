@@ -41,5 +41,8 @@ async def prompt_templates() -> list[dict]:
         {"id": 5, "title": "运行 MHD 平衡", "prompt": "尝试对当前仿星器模型运行 MHD Equilibrium，优先调用 DESC，解释平衡求解器状态。"},
         {"id": 6, "title": "优化磁场", "prompt": "使用 SciPy 优化当前仿星器线圈参数，记录每轮目标函数，并对比优化前后磁场结构。"},
         {"id": 7, "title": "AI 科学计算", "prompt": "分析当前仿真数据，使用仿真参数训练一个物理代理模型，并用测试集验证预测准确性。"},
-        {"id": 8, "title": "完整 Demo", "prompt": "Build a five-period stellarator, calculate its magnetic field, trace field lines, generate Poincare sections, and explain the magnetic confinement structure."},
+        {"id": 8, "title": "完整 Demo（含 AI 自动设计）", "prompt": "Build a five-period stellarator, calculate its magnetic field, trace field lines, generate Poincare sections, then use Bayesian analysis and reinforcement learning to automatically tune coil parameters and recommend the best magnetic field design."},
+        {"id": 9, "title": "贝叶斯分析自动寻优", "prompt": "使用贝叶斯分析自动调整当前仿星器的线圈倾角、电流和线圈半径，寻找场均匀性最佳设计方案，并展示高斯过程后验与 Expected Improvement 收敛过程。"},
+        {"id": 10, "title": "强化学习参数调整", "prompt": "使用强化学习 Q-learning 驱动 Agent 自动调整仿星器设计参数，记录每个 episode 的奖励与目标函数，并给出最优配置。"},
+        {"id": 11, "title": "贝叶斯 + RL 联合设计", "prompt": "基于当前初始构型，通过 AI Agent 同时使用贝叶斯分析和强化学习进行自动参数调整，对比两种方法并推荐最佳磁场设计方案。"},
     ]

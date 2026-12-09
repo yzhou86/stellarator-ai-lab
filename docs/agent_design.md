@@ -16,5 +16,15 @@
 - 限制网格规模、积分长度、线圈数量、采样点数。
 - LLM 只能润色文字，输入为已计算事实 JSON，不能生成数值。
 
+## AI 自动设计扩展
+
+Physics Agent 的意图识别新增任务类型：`bayesian`、`rl`、`auto_design`。当检测到“自动设计/最佳磁场设计/贝叶斯/强化学习”等关键词时，Simulation Agent 会规划：
+
+```text
+model -> coils -> bayesian_optimize_design -> reinforce_design_tuning -> compare_design_strategies
+```
+
+两个算法共享同一个真实 Biot-Savart 评估器。设计变量为 `tilt_amplitude`、`coil_current`、`coil_radius_scale`；目标函数为场均匀性指标。Analysis Agent 会从真实历史中计算改善率、后验不确定性与 RL 累计奖励，Explanation Agent 生成专门章节。
+
 ## 无 API Key 行为
 系统使用确定性关键词意图解析器与模板报告，所有物理计算照常执行。

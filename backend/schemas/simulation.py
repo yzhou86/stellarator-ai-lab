@@ -6,10 +6,12 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from .physics import (
+    BayesianDesignParams,
     EquilibriumParams,
     FieldGridParams,
     OptimizationParams,
     PoincareParams,
+    RLDesignParams,
     StellaratorModelParams,
     TraceParams,
 )
@@ -24,6 +26,8 @@ class SimulationRequest(BaseModel):
     poincare_params: PoincareParams | None = None
     equilibrium_params: EquilibriumParams | None = None
     optimization_params: OptimizationParams | None = None
+    bayesian_params: BayesianDesignParams | None = None
+    rl_params: RLDesignParams | None = None
     tasks: list[str] | None = Field(None, max_length=12)
     cache_key: str | None = Field(None, max_length=32, pattern="^[a-z0-9_-]+$")
 

@@ -6,7 +6,8 @@ from backend.schemas.simulation import SimulationRequest
 
 DEMO_PROMPT = (
     "Build a five-period stellarator, calculate its magnetic field, trace field lines, "
-    "generate Poincare sections, and explain the magnetic confinement structure."
+    "generate Poincare sections, then use Bayesian analysis and reinforcement learning "
+    "to automatically tune coil parameters and recommend the best design."
 )
 
 if __name__ == "__main__":
@@ -14,8 +15,8 @@ if __name__ == "__main__":
         AgentState(
             request=SimulationRequest(
                 prompt=DEMO_PROMPT,
-                tasks=["model", "field", "trace", "poincare"],
-                cache_key="demo",
+                tasks=["model", "field", "trace", "poincare", "bayesian", "rl"],
+                cache_key="demo_v2",
             )
         )
     )
