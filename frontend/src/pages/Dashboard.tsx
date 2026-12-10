@@ -43,6 +43,7 @@ export default function Dashboard({ onNavigate }: { onNavigate: (p: string) => v
           {[
             ['studio', '✦', '自然语言仿真', '输入研究需求，Agent 自动规划并执行工具链'],
             ['lab3d', '◉', '三维磁场实验室', '旋转、缩放、隐藏线圈与磁力线，查看磁场'],
+            ['visualization', '▧', '可视化中心', '按类别浏览所有图表，导出 PNG 或全屏查看'],
             ['poincare', '◎', 'Poincaré 截面', '观察磁通面、旋转变换与可能的磁岛结构'],
             ['optimization', '↗', 'AI 自动设计', '贝叶斯分析 + 强化学习自动寻找最佳磁场设计'],
             ['knowledge', '▤', '物理知识中心', '从磁约束到 MHD 平衡的结构化教程'],

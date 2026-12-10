@@ -5,6 +5,8 @@ import numpy as np
 from ..physics.validation import VerificationStatus
 from ..schemas.physics import EquilibriumParams, StellaratorModelParams
 from ..solvers.desc_adapter import desc_availability, solve_with_desc
+from ..solvers.simsopt_adapter import simsopt_availability, solve_with_simsopt
+from ..solvers.vmec_adapter import vmec_availability, solve_with_vmec
 
 
 def solve_mhd_equilibrium(
@@ -18,22 +20,43 @@ def solve_mhd_equilibrium(
     not an MHD equilibrium and never pretends to be DESC/VMEC output.
     """
     params = EquilibriumParams(**parameters)
-    desc = desc_availability()
+    model = model_params.model_dump() if hasattr(model_params, "model_dump") else dict(model_params)
+    availability = {
+        "desc": desc_availability(),
+        "vmec": vmec_availability(),
+        "simsopt": simsopt_availability(),
+    }
+    runners = {
+        "desc": solve_with_desc,
+        "vmec": solve_with_vmec,
+        "simsopt": solve_with_simsopt,
+    }
+    hints = {
+        "desc": "pip install desc-opt",
+        "vmec": "Install vmecpp in the dedicated MHD Python",
+        "simsopt": "pip install simsopt",
+    }
 
-    if params.solver in ("auto", "desc"):
-        if desc.available:
-            desc_result = solve_with_desc(parameters)
-            if desc_result["status"] != "unavailable":
-                return desc_result
-        elif params.solver == "desc":
+    if params.solver in runners:
+        if not availability[params.solver].available:
             return {
                 "status": "solver_unavailable",
-                "solver": "DESC",
+                "solver": params.solver.upper(),
                 "verification": VerificationStatus.UNVERIFIED.value,
-                "message": "DESC is not installed. No equilibrium was computed.",
-                "install_hint": "pip install desc-opt",
+                "message": availability[params.solver].note,
+                "install_hint": hints[params.solver],
                 "fallback": "Set solver='simplified' to run a clearly labelled field-line based model.",
             }
+        return runners[params.solver](parameters, model)
+
+    if params.solver == "auto":
+        for name in ("desc", "vmec", "simsopt"):
+            if not availability[name].available:
+                continue
+            result = runners[name](parameters, model)
+            if result.get("status") in ("unavailable", "solver_error", "solver_timeout"):
+                continue
+            return result
 
     surfaces = []
     if poincare:
@@ -54,7 +77,7 @@ def solve_mhd_equilibrium(
         "status": "simplified_model_completed",
         "solver": "SimplifiedFieldLineModel",
         "is_mhd_equilibrium": False,
-        "professional_solver_available": desc.available,
+        "professional_solver_available": any(item.available for item in availability.values()),
         "verification": VerificationStatus.APPROXIMATE.value,
         "pressure_profile_input_Pa": params.pressure_profile,
         "n_flux_surfaces_requested": params.n_flux_surfaces,

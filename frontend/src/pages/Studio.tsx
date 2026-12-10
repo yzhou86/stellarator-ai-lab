@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import Plot from '../components/Plot'
+import PlotPanel from '../components/PlotPanel'
 import { Badge, Card, Empty } from '../components/UI'
 import { useJobPolling } from '../hooks/useSimulation'
 import { api } from '../services/api'
@@ -74,7 +74,7 @@ export default function Studio() {
             </button>
           </div>
           <p className="limit-note">
-            完整 Demo 包含：几何 → 磁场 → 磁力线 → Poincaré → 贝叶斯优化 → 强化学习 → 方案对比 → 报告。
+            完整 Demo 包含：几何 → 磁场 → 磁力线 → Poincaré → 真实 MHD 平衡 → 贝叶斯优化 → 强化学习 → 方案对比 → 报告。
             AI Design Demo 是只聚焦自动寻优的快捷入口。
           </p>
           {error && <p className="error-text">{error}</p>}
@@ -152,17 +152,21 @@ export default function Studio() {
 
       {result && (
         <div className="result-visuals">
-          <Card title="磁场截面 |B|" subtitle="来自 3D 网格计算"><Plot figure={result.visualizations?.field_slice} height={360} /></Card>
-          <Card title="Poincaré 截面" subtitle="来自实际磁力线交点"><Plot figure={result.visualizations?.poincare} height={360} /></Card>
-          <Card title="三维磁力线" subtitle="RK45 自适应积分"><Plot figure={result.visualizations?.field_lines} height={360} /></Card>
+          <PlotPanel title="磁场截面" subtitle="|B| / Bx / By / Bz 可切换" badge="Biot-Savart" figure={result.visualizations?.field_slice} note="图表左上角按钮切换分量；滚轮缩放。" />
+          <PlotPanel title="Poincaré 截面" subtitle="交点、平均半径参考圆与 ι" badge="Topology" figure={result.visualizations?.poincare} />
+          <PlotPanel title="三维磁力线" subtitle="RK45 自适应积分" badge="3D" figure={result.visualizations?.field_lines} />
+          <PlotPanel title="MHD 平衡诊断" subtitle="真实 DESC / VMEC++ 求解结果" badge="Solver" figure={result.visualizations?.equilibrium} emptyText="本次任务未包含平衡求解" />
           {result.visualizations?.bayesian && (
-            <Card title="贝叶斯优化收敛" subtitle="GP 后验 + Expected Improvement"><Plot figure={result.visualizations.bayesian} height={360} /></Card>
+            <PlotPanel title="贝叶斯优化收敛" subtitle="GP 后验带 + Expected Improvement" badge="GP + EI" figure={result.visualizations.bayesian} />
           )}
           {result.visualizations?.rl && (
-            <Card title="强化学习训练" subtitle="Q-learning episode 奖励与目标函数"><Plot figure={result.visualizations.rl} height={360} /></Card>
+            <PlotPanel title="强化学习训练" subtitle="目标、奖励与 ε 衰减" badge="Q-learning" figure={result.visualizations.rl} />
           )}
           {result.visualizations?.design_comparison && (
-            <Card title="设计方案推荐" subtitle="初始 / 贝叶斯 / RL 目标值对比"><Plot figure={result.visualizations.design_comparison} height={360} /></Card>
+            <PlotPanel title="设计方案推荐" subtitle="初始 / 贝叶斯 / RL 目标值对比" badge="AI Agent" figure={result.visualizations.design_comparison} />
+          )}
+          {result.visualizations?.surrogate && (
+            <PlotPanel title="代理模型验证" subtitle="求解器实测 vs 模型预测" badge="Surrogate" figure={result.visualizations.surrogate} />
           )}
         </div>
       )}

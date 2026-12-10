@@ -32,4 +32,4 @@ Storage
 - AI 负责理解与编排，物理求解器负责计算。
 - 所有 Tool 参数经 Pydantic Schema 校验，禁止动态执行任意代码。
 - 每次 Tool 调用记录输入、耗时、状态与输出摘要。
-- 专业求解器（DESC/SIMSOPT/VMEC++）通过依赖检测明确标注可用性。
+- 专业求解器（DESC/SIMSOPT/VMEC++）在专用 Python 3.12 环境中真实执行，并通过依赖检测明确标注可用性。

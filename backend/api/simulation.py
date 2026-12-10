@@ -25,8 +25,9 @@ _LOCK = threading.Lock()
 
 DEMO_PROMPT = (
     "Build a five-period stellarator, calculate its magnetic field, trace field lines, "
-    "generate Poincare sections, then use Bayesian analysis and reinforcement learning "
-    "to automatically tune coil parameters, compare the designs and recommend the best "
+    "generate Poincare sections, solve a real MHD equilibrium with the installed "
+    "professional solver, then use Bayesian analysis and reinforcement learning to "
+    "automatically tune coil parameters, compare the designs and recommend the best "
     "magnetic field configuration."
 )
 
@@ -143,9 +144,9 @@ async def _run_cached_demo(cache_key: str, prompt: str, tasks: list[str]) -> dic
 @router.post("/demo/run")
 async def run_demo() -> dict:
     return await _run_cached_demo(
-        "demo_v2",
+        "demo_v3",
         DEMO_PROMPT,
-        ["model", "field", "trace", "poincare", "bayesian", "rl"],
+        ["model", "field", "trace", "poincare", "equilibrium", "bayesian", "rl"],
     )
 
 
@@ -247,7 +248,7 @@ async def list_tools() -> list[ToolDefinition]:
         ToolDefinition(
             name="solve_mhd_equilibrium",
             description="Professional solver adapter with honest simplified fallback",
-            input_schema={"solver": "auto|desc|vmec|simplified"},
+            input_schema={"solver": "auto|desc|vmec|simsopt|simplified"},
             limitations="Simplified fallback is not an MHD equilibrium.",
         ),
         ToolDefinition(

@@ -50,7 +50,7 @@ class PoincareParams(StrictModel):
 
 class EquilibriumParams(StrictModel):
     pressure_profile: float = Field(0.0, ge=0.0, le=100_000.0)
-    solver: str = Field("auto", pattern="^(auto|desc|vmec|simplified)$")
+    solver: str = Field("auto", pattern="^(auto|desc|vmec|simsopt|simplified)$")
     n_flux_surfaces: int = Field(5, ge=2, le=20)
 
 

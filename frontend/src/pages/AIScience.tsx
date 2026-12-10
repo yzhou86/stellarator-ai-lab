@@ -26,13 +26,14 @@ export default function AIScience() {
 
   const s = result?.results?.surrogate
 
-  const comparisonFigure = s ? {
+  const fallbackFigure = s ? {
     data: [
       { type: 'scatter', mode: 'markers', name: 'Solver measured', x: s.measured_values_T.map((_: any, i: number) => i + 1), y: s.measured_values_T, marker: { color: '#4cc9f0', size: 10 } },
       { type: 'scatter', mode: 'lines+markers', name: 'Surrogate predicted', x: s.measured_values_T.map((_: any, i: number) => i + 1), y: s.predicted_values_T, line: { color: '#f72585' } },
     ],
     layout: { paper_bgcolor: '#070d1c', plot_bgcolor: '#0b1428', font: { color: '#d7e3f4' }, title: 'Solver vs Surrogate', xaxis: { title: 'Test sample' }, yaxis: { title: 'Mean |B| [T]' } },
   } : undefined
+  const comparisonFigure = result?.visualizations?.surrogate || fallbackFigure
 
   return (
     <div className="page-grid">

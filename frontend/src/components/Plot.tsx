@@ -20,7 +20,14 @@ export default function Plot({ figure, height = 420, className }: Props) {
     Plotly.react(container.current, figure.data, { ...figure.layout, height }, {
       responsive: true,
       displaylogo: false,
-      modeBarButtonsToRemove: ['lasso2d', 'select2d'],
+      scrollZoom: true,
+      displayModeBar: true,
+      modeBarButtonsToRemove: ['lasso2d', 'select2d', 'toggleSpikelines'],
+      toImageButtonOptions: {
+        format: 'png',
+        filename: 'stellarator-figure',
+        scale: 2,
+      },
     } as any)
     return () => {
       if (container.current) Plotly.purge(container.current)

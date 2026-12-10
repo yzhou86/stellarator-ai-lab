@@ -8,6 +8,7 @@ const NAV = [
     items: [
       { id: 'studio', label: 'AI Simulation Studio', icon: '✦' },
       { id: 'lab3d', label: '3D Stellarator Lab', icon: '◉' },
+      { id: 'visualization', label: 'Visualization Lab', icon: '▧' },
       { id: 'field', label: 'Magnetic Field Explorer', icon: '⌁' },
       { id: 'poincare', label: 'Poincare Analysis', icon: '◎' },
       { id: 'equilibrium', label: 'MHD Equilibrium', icon: '≋' },

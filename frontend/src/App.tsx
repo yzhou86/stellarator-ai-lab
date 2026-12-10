@@ -3,6 +3,7 @@ import Layout from './components/Layout'
 import Dashboard from './pages/Dashboard'
 import Studio from './pages/Studio'
 import Lab3D from './pages/Lab3D'
+import VisualizationLab from './pages/VisualizationLab'
 import FieldExplorer from './pages/FieldExplorer'
 import Poincare from './pages/Poincare'
 import Equilibrium from './pages/Equilibrium'
@@ -19,6 +20,7 @@ export default function App() {
     dashboard: <Dashboard onNavigate={navigate} />,
     studio: <Studio />,
     lab3d: <Lab3D />,
+    visualization: <VisualizationLab onNavigate={navigate} />,
     field: <FieldExplorer />,
     poincare: <Poincare />,
     equilibrium: <Equilibrium />,

@@ -8,7 +8,7 @@
 | `trace_magnetic_field_lines` | 起点、步长、容差 | 轨迹、|B| 序列、终止状态 | m |
 | `generate_poincare_section` | 起点半径、角度、积分长度 | (R,Z,φ) 交点、ι | m/rad |
 | `analyze_magnetic_flux_surfaces` | Poincare 数据 | 嵌套/磁岛/随机场启发式分类 | Approximate |
-| `solve_mhd_equilibrium` | solver、压力 | 求解器状态、通量面 | 未安装不伪造 |
+| `solve_mhd_equilibrium` | solver、压力 | 求解器状态、收敛残差、平衡/磁场指标 | 未安装不伪造 |
 | `optimize_stellarator_configuration` | 目标函数、迭代数 | 历史曲线、最优参数 | 数学演示指标 |
 | `generate_simulation_visualization` | 计算结果 | Plotly JSON | Web 前端格式 |
 | `train_surrogate_model` | 模型参数 | R²、MAE、真值/预测 | numpy 最小二乘 |

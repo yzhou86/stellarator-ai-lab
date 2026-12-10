@@ -305,11 +305,19 @@ g(s) = \sin\left(\frac{N(\phi-\phi_0)}{2}\right)
 
 其中 $\mathbf{J}$ 是电流密度，$p$ 是等离子体压力。专业求解器（DESC、VMEC++）会求解真实的磁通面、磁轴与压力分布。
 
-本项目当前实现的是**依赖检测 + 明确标注的简化替代模型**：
+专业求解器运行在**独立的 Python 3.12 虚拟环境**（默认 `.venv-mhd`）中，避免与主 API 环境（Python 3.14）的 NumPy/JAX 依赖相互干扰：
 
-- 若 DESC 已安装：调用 Adapter；目前 Adapter 返回 `adapter_not_implemented`，不会伪造结果。
-- 若未安装：返回 `solver_unavailable`，并提示可切换到 `SimplifiedFieldLineModel`。
-- 简化模型只使用真实磁力线交点统计，页面明确标注 `is_mhd_equilibrium=false`。
+```bash
+./scripts/setup_mhd_env.sh
+```
+
+Adapter 通过该环境的 Python 执行 `backend/solvers/mhd_runner.py`，并返回真实计算出的 JSON 结果：
+
+- **DESC**：固定边界理想 MHD 力平衡求解，返回力残差、迭代次数与谱分辨率。
+- **VMEC++**：小分辨率固定边界平衡求解，返回边缘旋转变换、β、纵横比与力残差。
+- **SIMSOPT**：用 `BiotSavart` 计算线圈真空磁场，明确标注 `is_mhd_equilibrium=false`。
+- 若专用环境缺少对应模块：返回 `solver_unavailable` 并提示运行安装脚本。
+- 用户显式选择 `simplified` 时，仍使用真实磁力线交点统计，并明确标注 `is_mhd_equilibrium=false`。
 
 ### 3.8 优化与 AI for Physics
 
@@ -476,10 +484,10 @@ r = \mathrm{clip}\left(\frac{J_{\mathrm{initial}} - J_{\mathrm{next}}}{J_{\mathr
 
 #### `solve_mhd_equilibrium`
 
-- **目标**：接入专业 MHD 求解器或明确降级。
-- **输入**：`solver=auto|desc|vmec|simplified`，压力参数。
-- **输出**：求解器名称、状态、通量面统计、`is_mhd_equilibrium` 标志。
-- **重要**：简化模型结果明确标注，不伪装为 DESC/VMEC 输出。
+- **目标**：调用专业求解器，或在不可用时明确降级。
+- **输入**：`solver=auto|desc|vmec|simsopt|simplified`，压力参数。
+- **输出**：求解器名称、状态、收敛残差、平衡/磁场指标、`is_mhd_equilibrium` 标志。
+- **重要**：SIMSOPT 与简化模型结果明确标注，不伪装为 DESC/VMEC 平衡输出。
 
 #### `optimize_stellarator_configuration`
 
@@ -489,8 +497,9 @@ r = \mathrm{clip}\left(\frac{J_{\mathrm{initial}} - J_{\mathrm{next}}}{J_{\mathr
 
 #### `generate_simulation_visualization`
 
-- **目标**：把数值结果转换为 Plotly JSON。
-- **输出**：线圈三维图、磁力线三维图、磁场热图、Poincaré 散点、优化曲线。
+- **目标**：把数值结果转换为统一主题的 Plotly JSON。
+- **输出**：线圈三维图、磁力线三维图、可切换分量的磁场截面、Poincaré 散点、MHD 平衡诊断、贝叶斯/RL/方案对比、代理模型验证。
+- **交互**：坐标轴提示、等值线、GP 后验带、ε 衰减、平均半径参考圆、高清 PNG 导出。
 
 #### `train_surrogate_model`
 
@@ -629,7 +638,7 @@ results / analysis / visualizations / report
 software_versions
 ```
 
-**Demo 缓存**：首次完整 Demo 会把结果写入 `demo_cache`。重启后再次点击 `Run Full Demo（含 AI 设计）` 会秒级返回缓存结果，并在页面、日志和响应中明确标注“来自 SQLite 缓存，未重新计算”。缓存键为 `demo_v2`（区别于旧版仅含磁场计算的 `demo`）；调用 `DELETE /api/demo/cache` 或前端“清缓存重算 Demo”会清除全部 demo 缓存。
+**Demo 缓存**：首次完整 Demo 会把结果写入 `demo_cache`。重启后再次点击 `Run Full Demo（含 AI 设计）` 会秒级返回缓存结果，并在页面、日志和响应中明确标注“来自 SQLite 缓存，未重新计算”。缓存键为 `demo_v3`（v3 加入真实专业 MHD 平衡求解；旧版 `demo`/`demo_v2` 缓存仍可通过清缓存接口移除）；调用 `DELETE /api/demo/cache` 或前端“清缓存重算 Demo”会清除全部 demo 缓存。
 
 ---
 
@@ -642,6 +651,7 @@ software_versions
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e .
+./scripts/setup_mhd_env.sh   # 可选：安装 DESC / SIMSOPT / VMEC++ 真实求解器
 uvicorn backend.main:app --reload --port 8000
 
 # 前端（另开终端）
@@ -674,12 +684,13 @@ docker compose up --build
 3. `calculate_magnetic_field` — Biot-Savart 磁场网格
 4. `trace_magnetic_field_lines` — RK45 磁力线
 5. `generate_poincare_section` — 对称面交点与旋转变换
-6. `bayesian_optimize_design` — GP 贝叶斯优化，逐次调用真实求解器
-7. `reinforce_design_tuning` — Q-learning Agent 自动调参
-8. `compare_design_strategies` — 初始 / 贝叶斯 / RL 方案对比与推荐
-9. `Analysis Agent` — 指标、warnings、局限
-10. `Explanation Agent` — 科学报告（LLM 可选润色，含 AI 自动设计章节）
-11. 结果写入 SQLite 与 NPZ/JSON
+6. `solve_mhd_equilibrium` — 调用专用环境里的 DESC / VMEC++ 真实平衡求解器
+7. `bayesian_optimize_design` — GP 贝叶斯优化，逐次调用真实求解器
+8. `reinforce_design_tuning` — Q-learning Agent 自动调参
+9. `compare_design_strategies` — 初始 / 贝叶斯 / RL 方案对比与推荐
+10. `Analysis Agent` — 指标、warnings、局限
+11. `Explanation Agent` — 科学报告（LLM 可选润色，含 AI 自动设计章节）
+12. 结果写入 SQLite 与 NPZ/JSON
 
 命令行运行：
 
@@ -687,7 +698,7 @@ docker compose up --build
 PYTHONPATH=. python scripts/run_demo.py
 ```
 
-默认 Demo 完整计算约 30 秒；命中缓存时约 0.03 秒。
+默认 Demo 完整计算约 40 秒（含一次真实 DESC 平衡求解）；命中缓存时约 0.03 秒。
 
 ### AI Design Demo
 
@@ -711,16 +722,17 @@ PYTHONPATH=. python scripts/run_demo.py
 | Dashboard | 项目介绍、三维示意、实验统计、快速入口 |
 | AI Simulation Studio | 自然语言输入、Prompt 模板、Agent 过程、实时日志、结果与报告 |
 | 3D Stellarator Lab | 线圈/磁力线/磁轴交互显示与隐藏 |
-| Magnetic Field Explorer | 任意坐标磁场查询、\|B\| 热图、网格统计 |
-| Poincare Analysis | 截面散点、ι、磁通面分类、物理解释 |
-| MHD Equilibrium | 求解器安装状态、简化模型结果、明确区分 |
+| Visualization Lab | 按类别浏览全部图表，支持 PNG 导出与全屏查看 |
+| Magnetic Field Explorer | 任意坐标磁场查询、可切换 \|B\|/Bx/By/Bz 热图、网格统计 |
+| Poincare Analysis | 截面散点、平均半径参考圆、ι、磁通面分类、物理解释 |
+| MHD Equilibrium | 求解器安装状态、真实求解器诊断图、简化模型对照 |
 | Optimization Lab | 目标函数、Loss 曲线、最优参数对比 |
 | AI Scientific Computing | 代理模型训练与测试集对比 |
 | Physics Knowledge Center | 10 章结构化知识库（含贝叶斯/强化学习）、公式、代码与实验入口 |
 | Experiment History | 实验列表与完整报告 |
 | System Architecture | 架构层、Tool 列表、运行环境 |
 
-所有三维图使用 Plotly.js，支持旋转、缩放、平移、图层控制。
+所有图表由 Plotly.js 渲染，支持旋转、缩放、平移、滚轮缩放、高清 PNG 导出；图表面板支持全屏查看与来源说明。可视化中心按“几何 / 磁场与拓扑 / MHD 平衡 / AI 自动设计 / 代理模型”分类汇总全部图表。
 
 ---
 
@@ -799,27 +811,26 @@ PYTHONPATH=. python scripts/run_demo.py
 - Biot-Savart 磁场计算与解析基准
 - RK45 磁力线追踪
 - Poincaré 截面与基础拓扑指标
-- Plotly 三维可视化
+- Plotly 三维/二维可视化与统一可视化中心
 - Agent 工作流、Tool Calling、实时日志
 - 内置 Demo、SQLite/NPZ/JSON 持久化、Demo 缓存
 - 大模型意图解析与报告润色
 - 贝叶斯分析（GP + EI）与强化学习（Q-learning）驱动的自动设计寻优
 - AI Design Demo：收敛曲线、学习曲线、方案对比与推荐
+- 独立 Python 3.12 环境中的 DESC / SIMSOPT / VMEC++ 真实 Adapter 调用
 
 ### 已提供入口但未完成真实调用（Phase 3 / 4）
 
-- DESC / VMEC++ 专业平衡求解 Adapter（当前仅检测依赖）
-- SIMSOPT 专业线圈优化 Adapter
 - PINN / Neural Operator 完整训练流程
 - 多目标优化与准对称目标
+- 自由边界 VMEC++ + 实际线圈边界耦合
 
 ### 后续方向
 
-1. 在合适的 Python 环境中安装 DESC / SIMSOPT / VMEC++，实现真实 Adapter 调用。
-2. 增加更长时间磁力线积分与更可靠的磁岛识别算法。
-3. 接入准对称（quasisymmetry）与 QI 优化目标。
-4. 用求解器批量生成数据，训练 FNO/DeepONet 代理模型。
-5. 增加参数扫描、实验对比与报告导出。
+1. 增加更长时间磁力线积分与更可靠的磁岛识别算法。
+2. 接入准对称（quasisymmetry）与 QI 优化目标。
+3. 用求解器批量生成数据，训练 FNO/DeepONet 代理模型。
+4. 增加参数扫描、实验对比与报告导出。
 
 ---
 
@@ -835,7 +846,7 @@ stellarator-ai-lab/
 |   +-- api/                     simulation / experiments / agents routers
 |   +-- tools/                   13 个注册 Physics Tool（含贝叶斯/RL/对比）
 |   +-- physics/                 常数、坐标、Biot-Savart、场模型、ODE、验证
-|   +-- solvers/                 DESC / SIMSOPT / VMEC++ 检测 Adapter
+|   +-- solvers/                 DESC / SIMSOPT / VMEC++ 外部调用 Adapter + mhd_runner
 |   +-- ml/                      真实场评估器、贝叶斯优化、Q-learning、代理模型
 |   +-- storage/                 SQLite / NPZ / JSON / Demo 缓存
 |   +-- schemas/                 Pydantic 参数与结果 Schema
@@ -931,7 +942,7 @@ Web 前端的 **Physics Knowledge Center** 已升级为结构化知识库：`fro
 
 - **力平衡**：`J×B=∇p`，`∇·B=0`。压力梯度必须由磁场力平衡。
 - **压力剖面**：`p(ψ)=p0(1−ψ)^α`。剖面越陡，自由能越大，越容易驱动不稳定性。
-- **专业求解器边界**：DESC / VMEC++ 未安装时返回 `solver_unavailable` 或 `SimplifiedFieldLineModel`，`is_mhd_equilibrium=false`。绝不用磁力线统计伪装成 MHD 平衡。
+- **专业求解器边界**：DESC / VMEC++ 在专用环境中真实求解；SIMSOPT 仅计算真空场并标注 `is_mhd_equilibrium=false`。模块缺失时返回 `solver_unavailable`，绝不用磁力线统计伪装成 MHD 平衡。
 
 ### 16.7 Chapter 7 · 数值优化（Numerical Optimization）
 
