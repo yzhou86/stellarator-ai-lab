@@ -130,7 +130,7 @@ def generate_report(state: AgentState) -> str:
         ]
         + [f"- {item}" for item in state.analysis["limitations"]]
         + [
-            "- 下一步可接入 DESC / VMEC++ 获取真实 MHD 平衡，并使用 SIMSOPT 进行工程线圈优化。",
+            "- 下一步可增加自由边界 VMEC++ 与实际线圈边界耦合，并引入准对称性与 QI 优化目标。",
             "- 可增加积分长度与起始点数量，以更可靠地识别磁岛与随机磁场区域。",
             "",
             "> 本报告中的数值全部来自本项目实际执行的 Physics Tools；LLM 仅用于语言润色，不参与数值计算。",

@@ -26,11 +26,18 @@ export interface SimulationResult {
   analysis: {
     metrics: Record<string, any>
     verification: string
+    verifier_verdict?: string
     warnings: string[]
     limitations: string[]
     from_cache?: boolean
     cache_key?: string
   }
+  evidence?: Array<{ evidence_id: string; tool_name: string; summary: Record<string, any>; execution_status: string }>
+  hypotheses?: Array<{ hypothesis_id: string; statement: string; rationale: string; criterion: string; status: string; evidence_ids: string[] }>
+  experiment_memory?: Array<{ simulation_id: string; similarity: number; lesson: string }>
+  reflections?: Array<{ tool: string; reason: string; retry: boolean; attempt?: number }>
+  verification?: { status: string; verdict: string; checks: Array<{ name: string; passed: boolean; severity: string; message: string; evidence_ids: string[] }> }
+  review?: { status: string; issues: string[]; suggestions: string[] }
   report: string
   error: string | null
 }

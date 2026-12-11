@@ -3,9 +3,20 @@
 ## 角色
 - Master Agent：意图识别、编排、汇总报告。
 - Physics Agent：选择物理模型、校验参数。
+- Memory Agent：从 SQLite 历史实验检索相似构型与经验教训。
+- Hypothesis Agent：生成可检验假设、判据与对应工具。
 - Simulation Agent：生成结构化计算计划。
+- Reflection Agent：工具失败后提出有界参数修正与重试。
 - Analysis Agent：从 Tool 输出计算指标、给出 warnings。
+- Verifier Agent：数值、物理与证据链独立验证。
 - Explanation Agent：生成中文报告，可选 LLM 语言润色。
+- Reviewer Agent：审查报告与证据链是否一致。
+
+## Agentic 科学闭环
+
+工作流在 Physics Agent 之后先检索历史实验并生成假设，再规划工具链。每次成功工具调用都会生成 `evidence_id` 与 `EvidenceRecord`，分析指标和报告均引用该证据链。工具失败时 Reflection Agent 最多提出两次有界修正；Verifier Agent 对 MHD 声明、力残差、真实评估次数和证据完整性做独立裁决；Reviewer Agent 在报告生成后检查措辞是否与证据一致。
+
+请求可设置 `checkpoints=["plan"]`。此时 Planner 完成后工作流进入 `awaiting_approval`，前端通过 `/api/simulations/{id}/checkpoint` 展示假设与计划，用户调用 `/api/simulations/{id}/approve` 后才继续执行工具。
 
 ## 状态机
 `pending -> running -> completed | failed`，每个节点有独立输入/输出，日志带真实时间戳。

@@ -21,6 +21,7 @@ from ..tools.visualization import coil_figure
 router = APIRouter(prefix="/api", tags=["simulation"])
 
 _JOBS: dict[str, dict] = {}
+_STATES: dict[str, AgentState] = {}
 _LOCK = threading.Lock()
 
 DEMO_PROMPT = (
@@ -77,6 +78,7 @@ def _start_job(request: SimulationRequest) -> str:
             "result": None,
             "logs": [],
             "created_at": datetime.now().isoformat(),
+            "checkpoint": None,
         }
 
     def on_log(entry) -> None:
@@ -84,15 +86,30 @@ def _start_job(request: SimulationRequest) -> str:
             if job_id in _JOBS:
                 _JOBS[job_id]["logs"].append(entry.model_dump(mode="json"))
 
+    approval_event = threading.Event()
+    state = AgentState(request=request, on_log=on_log, approval_event=approval_event)
+
+    def on_checkpoint(name: str) -> None:
+        with _LOCK:
+            if job_id in _JOBS:
+                _JOBS[job_id]["status"] = "awaiting_approval"
+                _JOBS[job_id]["checkpoint"] = name
+
+    state.on_checkpoint = on_checkpoint
+    with _LOCK:
+        _STATES[job_id] = state
+
     def worker() -> None:
         with _LOCK:
-            _JOBS[job_id]["status"] = "running"
-        state = AgentState(request=request, on_log=on_log)
+            if _JOBS[job_id]["status"] != "awaiting_approval":
+                _JOBS[job_id]["status"] = "running"
         result = run_workflow(state)
         with _LOCK:
             _JOBS[job_id]["status"] = result.status
             _JOBS[job_id]["result"] = result.model_dump(mode="json")
             _JOBS[job_id]["logs"] = [log.model_dump(mode="json") for log in result.logs]
+            _JOBS[job_id]["checkpoint"] = None
+            _STATES.pop(job_id, None)
 
     asyncio.get_running_loop().run_in_executor(None, worker)
     return job_id
@@ -122,6 +139,41 @@ async def get_simulation(simulation_id: str) -> dict:
             return {"simulation_id": simulation_id, "status": stored["status"], "stored": stored}
         raise HTTPException(status_code=404, detail="Simulation not found")
     return job
+
+
+@router.get("/simulations/{simulation_id}/checkpoint")
+async def get_checkpoint(simulation_id: str) -> dict:
+    with _LOCK:
+        job = _JOBS.get(simulation_id)
+        state = _STATES.get(simulation_id)
+    if job is None or state is None:
+        raise HTTPException(status_code=404, detail="Checkpoint not found or already resolved")
+    return {
+        "simulation_id": simulation_id,
+        "status": job["status"],
+        "checkpoint": job.get("checkpoint"),
+        "plan": state.plan,
+        "hypotheses": [item.model_dump(mode="json") for item in state.hypotheses],
+        "experiment_memory": state.experiment_memory,
+    }
+
+
+@router.post("/simulations/{simulation_id}/approve")
+async def approve_checkpoint(simulation_id: str, approve: bool = True) -> dict:
+    with _LOCK:
+        job = _JOBS.get(simulation_id)
+        state = _STATES.get(simulation_id)
+        if job is None or state is None:
+            raise HTTPException(status_code=404, detail="Checkpoint not found or already resolved")
+        if job.get("status") != "awaiting_approval":
+            raise HTTPException(status_code=409, detail="Job is not awaiting approval")
+        state.approval_decisions["plan"] = approve
+        job["status"] = "running" if approve else "failed"
+        job["checkpoint"] = None
+        event = state.approval_event
+    if event is not None:
+        event.set()
+    return {"simulation_id": simulation_id, "approved": approve}
 
 
 async def _run_cached_demo(cache_key: str, prompt: str, tasks: list[str]) -> dict:

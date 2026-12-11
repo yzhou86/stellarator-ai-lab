@@ -74,16 +74,22 @@ User Natural Language Prompt
      Physics Agent               # 物理模型选择、参数校验
            |
            v
-    Simulation Planner           # 生成结构化计算步骤
+     Memory Agent                # 检索相似历史实验
            |
            v
-   Tool Orchestration            # Pydantic Schema 校验后调用注册工具
+    Hypothesis Agent             # 生成可检验假设与判据
            |
            v
-   Physics Computation           # NumPy / SciPy 真实数值计算
+    Simulation Planner           # 生成结构化计算步骤（可选人工检查点）
            |
            v
-     Result Validation           # 解析解基准 / 状态检查
+   Tool Orchestration            # Pydantic 校验、真实工具、有界反思重试
+           |
+           v
+   Physics Computation           # NumPy / SciPy / DESC / VMEC++ / SIMSOPT
+           |
+           v
+     Verifier Agent              # 数值、物理、证据链独立验证
            |
            v
      Analysis Agent              # 磁场、磁力线、截面指标分析
@@ -92,8 +98,13 @@ User Natural Language Prompt
     Explanation Agent            # 科学解释与报告（LLM 可选润色）
            |
            v
-   Web Visualization & Report
+     Reviewer Agent              # 报告与证据一致性审查
+           |
+           v
+   Web Visualization & Report    # 图表、证据链、反思与记忆写回
 ```
+
+请求可指定 `checkpoints=["plan"]`：Planner 生成假设与计划后暂停，前端展示供用户确认，审批通过后才执行工具。
 
 一次典型请求：
 
@@ -574,9 +585,14 @@ r = \mathrm{clip}\left(\frac{J_{\mathrm{initial}} - J_{\mathrm{next}}}{J_{\mathr
 |---|---|
 | Master Agent | 意图识别、任务编排、状态管理、报告汇总 |
 | Physics Agent | 选择物理模型、校验参数合理性、解释公式 |
+| Memory Agent | 从 SQLite 历史实验检索相似构型与经验教训 |
+| Hypothesis Agent | 生成可检验假设、判据与对应工具 |
 | Simulation Agent | 将研究目标转换为结构化计算步骤 |
+| Reflection Agent | 工具失败后提出有界参数修正与重试 |
 | Analysis Agent | 计算物理指标、识别异常、给出 warnings |
+| Verifier Agent | 数值、物理、证据链独立验证，拥有一票否决权 |
 | Explanation Agent | 生成中文科学报告，可选 LLM 润色 |
+| Reviewer Agent | 审查报告与证据链是否一致，输出修改意见 |
 
 ### 5.2 安全边界
 
@@ -679,6 +695,7 @@ docker compose up --build
 
 系统真实执行：
 
+0. `Memory Agent → Hypothesis Agent` — 检索历史实验并生成可检验假设
 1. `create_stellarator_model` — 五周期螺旋绕组几何
 2. `generate_magnetic_coils` — 三维导线中心线
 3. `calculate_magnetic_field` — Biot-Savart 磁场网格
@@ -688,9 +705,11 @@ docker compose up --build
 7. `bayesian_optimize_design` — GP 贝叶斯优化，逐次调用真实求解器
 8. `reinforce_design_tuning` — Q-learning Agent 自动调参
 9. `compare_design_strategies` — 初始 / 贝叶斯 / RL 方案对比与推荐
-10. `Analysis Agent` — 指标、warnings、局限
-11. `Explanation Agent` — 科学报告（LLM 可选润色，含 AI 自动设计章节）
-12. 结果写入 SQLite 与 NPZ/JSON
+10. `Verifier Agent` — 数值、物理与证据链验证
+11. `Analysis Agent` — 指标、warnings、局限
+12. `Explanation Agent` — 科学报告（LLM 可选润色，含 AI 自动设计章节）
+13. `Reviewer Agent` — 报告与证据一致性审查
+14. 结果写入 SQLite 与 NPZ/JSON
 
 命令行运行：
 
@@ -746,6 +765,8 @@ PYTHONPATH=. python scripts/run_demo.py
 | `DELETE /api/design-demo/cache` | 清除自动设计 Demo 缓存 |
 | `POST /api/simulations` | 启动自定义仿真 |
 | `GET /api/simulations/{id}` | 查询任务状态与实时日志 |
+| `GET /api/simulations/{id}/checkpoint` | 查询待审批的假设、历史记忆与执行计划 |
+| `POST /api/simulations/{id}/approve?approve=true` | 人工确认或拒绝执行计划 |
 | `GET /api/results/{id}` | 获取完整结果 JSON |
 | `GET /api/experiments` | 实验历史 |
 | `GET /api/experiments/{id}` | 实验元数据与报告 |
@@ -792,6 +813,7 @@ PYTHONPATH=. python scripts/run_demo.py
 - 贝叶斯优化真实评估与后验统计测试
 - 强化学习学习曲线单调性与 Q 表更新测试
 - Agent 编排贝叶斯 + RL 工具端到端测试
+- 证据链、Verifier、Reviewer、反思重试与人在环检查点测试
 
 ### 12.3 结果解释边界
 
@@ -842,7 +864,7 @@ stellarator-ai-lab/
 +-- backend/
 |   +-- main.py                  FastAPI 入口
 |   +-- config.py                配置、安全上限、.env 加载
-|   +-- agents/                  Master/Physics/Planner/Analysis/Explanation + workflow
+|   +-- agents/                  Master/Physics/Memory/Hypothesis/Planner/Reflection/Analysis/Verifier/Reviewer + workflow
 |   +-- api/                     simulation / experiments / agents routers
 |   +-- tools/                   13 个注册 Physics Tool（含贝叶斯/RL/对比）
 |   +-- physics/                 常数、坐标、Biot-Savart、场模型、ODE、验证
@@ -899,6 +921,7 @@ stellarator-ai-lab/
 - 贝叶斯优化真实评估与后验统计
 - 强化学习学习曲线单调性与 Q 表更新
 - Agent 编排贝叶斯 + RL 工具端到端
+- 证据链、Verifier、Reviewer、反思重试与人在环检查点
 
 ---
 

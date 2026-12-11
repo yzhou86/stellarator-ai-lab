@@ -23,9 +23,14 @@ async def system_status() -> dict:
         "agent_roles": [
             {"name": "Master Agent", "role": "意图识别、任务编排与报告汇总"},
             {"name": "Physics Agent", "role": "物理模型选择与参数校验"},
+            {"name": "Memory Agent", "role": "检索相似历史实验作为规划记忆"},
+            {"name": "Hypothesis Agent", "role": "生成可检验假设与判据"},
             {"name": "Simulation Agent", "role": "计算步骤规划"},
+            {"name": "Reflection Agent", "role": "工具失败后的有界反思与重试"},
             {"name": "Analysis Agent", "role": "物理指标与拓扑分析"},
+            {"name": "Verifier Agent", "role": "数值、物理与证据链独立验证"},
             {"name": "Explanation Agent", "role": "科学解释与报告生成"},
+            {"name": "Reviewer Agent", "role": "报告与证据一致性审查"},
         ],
         "physics_results_source": "实际数值计算（NumPy/SciPy），LLM 不生成物理数值",
     }
@@ -45,4 +50,5 @@ async def prompt_templates() -> list[dict]:
         {"id": 9, "title": "贝叶斯分析自动寻优", "prompt": "使用贝叶斯分析自动调整当前仿星器的线圈倾角、电流和线圈半径，寻找场均匀性最佳设计方案，并展示高斯过程后验与 Expected Improvement 收敛过程。"},
         {"id": 10, "title": "强化学习参数调整", "prompt": "使用强化学习 Q-learning 驱动 Agent 自动调整仿星器设计参数，记录每个 episode 的奖励与目标函数，并给出最优配置。"},
         {"id": 11, "title": "贝叶斯 + RL 联合设计", "prompt": "基于当前初始构型，通过 AI Agent 同时使用贝叶斯分析和强化学习进行自动参数调整，对比两种方法并推荐最佳磁场设计方案。"},
+        {"id": 12, "title": "Agentic 科研闭环", "prompt": "检索相似历史实验，提出可检验假设，执行真实磁场与 MHD 平衡计算，独立验证证据链，并生成带 Reviewer 审查意见的科学报告。"},
     ]

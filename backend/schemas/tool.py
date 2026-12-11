@@ -12,6 +12,8 @@ class ToolCallRecord(BaseModel):
     execution_time: float
     output_summary: dict
     error: str | None = None
+    evidence_id: str = ""
+    retry_count: int = 0
     started_at: datetime = Field(default_factory=datetime.now)
 
 

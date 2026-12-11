@@ -13,6 +13,7 @@ export default function Studio() {
   const [cachedAt, setCachedAt] = useState('')
   const [error, setError] = useState('')
   const [running, setRunning] = useState(false)
+  const [checkpointInfo, setCheckpointInfo] = useState<any>(null)
 
   useEffect(() => { api.templates().then(setTemplates).catch(() => {}) }, [])
 
@@ -22,6 +23,22 @@ export default function Studio() {
     setRunning(false)
   }, [])
   const job = useJobPolling(jobId, handleDone)
+
+  useEffect(() => {
+    if (jobId && job?.status === 'awaiting_approval') {
+      api.checkpoint(jobId).then(setCheckpointInfo).catch(() => setCheckpointInfo(null))
+    } else {
+      setCheckpointInfo(null)
+    }
+  }, [jobId, job?.status])
+
+  const decideCheckpoint = async (approve: boolean) => {
+    if (!jobId) return
+    try {
+      await api.approve(jobId, approve)
+      setCheckpointInfo(null)
+    } catch (e: any) { setError(e.message) }
+  }
 
   const launch = async (runner: () => Promise<any>) => {
     setError(''); setRunning(true); setResult(null); setCachedAt(''); setJobId(null)
@@ -62,6 +79,14 @@ export default function Studio() {
             <button className="btn primary" disabled={running || !prompt.trim()} onClick={() => start({ prompt })}>
               {running ? '执行中…' : '运行仿真'}
             </button>
+            <button
+              className="btn ghost"
+              disabled={running || !prompt.trim()}
+              onClick={() => launch(() => api.run({ prompt, checkpoints: ['plan'] }))}
+              title="生成假设与计划后暂停，等待人工确认"
+            >
+              带检查点运行
+            </button>
             <button className="btn ghost" disabled={running} onClick={() => start()}>Run Full Demo（含 AI 设计）</button>
             <button className="btn primary" disabled={running} onClick={startDesignDemo}>Run AI Design Demo</button>
             <button
@@ -78,6 +103,23 @@ export default function Studio() {
             AI Design Demo 是只聚焦自动寻优的快捷入口。
           </p>
           {error && <p className="error-text">{error}</p>}
+          {checkpointInfo && (
+            <div className="checkpoint-box">
+              <p className="section-label">人在环检查点 · 执行计划待确认</p>
+              <p className="limit-note">
+                已生成 {checkpointInfo.hypotheses?.length || 0} 条假设、{checkpointInfo.plan?.length || 0} 个计算步骤；
+                检索到 {checkpointInfo.experiment_memory?.length || 0} 条相似历史实验。
+              </p>
+              <ul>
+                {(checkpointInfo.hypotheses || []).map((h: any) => <li key={h.hypothesis_id}><strong>{h.hypothesis_id}</strong> {h.statement}</li>)}
+              </ul>
+              <code>{(checkpointInfo.plan || []).map((s: any) => `${s.step}. ${String(s.tool)}`).join('  →  ')}</code>
+              <div className="btn-row">
+                <button className="btn primary" onClick={() => decideCheckpoint(true)}>确认并执行</button>
+                <button className="btn ghost" onClick={() => decideCheckpoint(false)}>拒绝并中止</button>
+              </div>
+            </div>
+          )}
           <div className="template-list">
             <p className="section-label">内置 Prompt 模板</p>
             {templates.map(t => (
@@ -168,6 +210,84 @@ export default function Studio() {
           {result.visualizations?.surrogate && (
             <PlotPanel title="代理模型验证" subtitle="求解器实测 vs 模型预测" badge="Surrogate" figure={result.visualizations.surrogate} />
           )}
+        </div>
+      )}
+
+      {result && (
+        <div className="agentic-trace">
+          <Card title="独立验证与报告评审" subtitle="Verifier Agent / Reviewer Agent 结论">
+            {result.verification ? (
+              <>
+                <div className="status-line">
+                  <Badge tone={result.verification.status === 'Passed' ? 'green' : 'amber'}>{result.verification.status}</Badge>
+                  <span>{result.verification.verdict}</span>
+                </div>
+                <table className="data-table">
+                  <thead><tr><th>Check</th><th>Status</th><th>Severity</th><th>Message</th></tr></thead>
+                  <tbody>
+                    {result.verification.checks.map((c: any) => (
+                      <tr key={c.name}>
+                        <td>{c.name}</td>
+                        <td>{c.passed ? 'PASS' : 'FAIL'}</td>
+                        <td>{c.severity}</td>
+                        <td>{c.message}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            ) : <Empty text="该结果未包含验证报告" />}
+            {result.review && (
+              <p className="limit-note">
+                报告评审：{result.review.status}
+                {result.review.issues.length ? ` · ${result.review.issues.length} 项问题` : ' · 无问题'}
+              </p>
+            )}
+          </Card>
+
+          <Card title="证据链与反思" subtitle="每个数值结论追溯到真实工具调用">
+            <div className="evidence-list">
+              {(result.evidence || []).map((e: any) => (
+                <div className="evidence-row" key={e.evidence_id}>
+                  <code>{e.evidence_id}</code>
+                  <strong>{e.tool_name}</strong>
+                  <span>{Object.entries(e.summary || {}).map(([k, v]) => `${k}=${typeof v === 'number' ? Number(v).toFixed(4) : v}`).join(' · ')}</span>
+                </div>
+              ))}
+            </div>
+            {(result.reflections || []).length > 0 && (
+              <>
+                <p className="section-label">反思与重试</p>
+                {result.reflections?.map((r: any, i: number) => (
+                  <p className="warning" key={i}>{r.tool}: {r.reason}</p>
+                ))}
+              </>
+            )}
+          </Card>
+
+          <Card title="假设与历史记忆" subtitle="Hypothesis Agent / Memory Agent">
+            <p className="section-label">可检验假设</p>
+            <div className="class-list">
+              {(result.hypotheses || []).map((h: any) => (
+                <div className="class-row" key={h.hypothesis_id}>
+                  <code>{h.hypothesis_id}</code>
+                  <span>{h.statement}</span>
+                  <Badge tone={h.status === 'supported' ? 'green' : 'blue'}>{h.status}</Badge>
+                </div>
+              ))}
+            </div>
+            <p className="section-label">相似历史实验</p>
+            <div className="class-list">
+              {(result.experiment_memory || []).map((m: any) => (
+                <div className="class-row" key={m.simulation_id}>
+                  <code>{m.simulation_id}</code>
+                  <span>{m.lesson}</span>
+                  <Badge tone="amber">相似度 {m.similarity}</Badge>
+                </div>
+              ))}
+              {!(result.experiment_memory || []).length && <p className="limit-note">尚无历史实验可供检索。</p>}
+            </div>
+          </Card>
         </div>
       )}
     </div>

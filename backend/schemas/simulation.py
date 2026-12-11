@@ -30,6 +30,7 @@ class SimulationRequest(BaseModel):
     rl_params: RLDesignParams | None = None
     tasks: list[str] | None = Field(None, max_length=12)
     cache_key: str | None = Field(None, max_length=32, pattern="^[a-z0-9_-]+$")
+    checkpoints: list[str] = Field(default_factory=list, max_length=4)
 
 
 class ProgressLog(BaseModel):
@@ -37,6 +38,45 @@ class ProgressLog(BaseModel):
     stage: str
     message: str
     level: str = "info"
+
+
+class EvidenceRecord(BaseModel):
+    evidence_id: str
+    tool_name: str
+    simulation_id: str
+    summary: dict
+    execution_status: str
+    created_at: datetime = Field(default_factory=datetime.now)
+
+
+class HypothesisRecord(BaseModel):
+    hypothesis_id: str
+    statement: str
+    rationale: str
+    test_tool: str
+    criterion: str
+    status: str = "proposed"
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class VerificationCheck(BaseModel):
+    name: str
+    passed: bool
+    severity: str = "error"
+    message: str
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class VerificationReport(BaseModel):
+    status: str
+    checks: list[VerificationCheck] = Field(default_factory=list)
+    verdict: str = ""
+
+
+class ReviewReport(BaseModel):
+    status: str
+    issues: list[str] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
 
 
 class SimulationResult(BaseModel):
@@ -52,6 +92,12 @@ class SimulationResult(BaseModel):
     results: dict[str, Any] = Field(default_factory=dict)
     visualizations: dict[str, Any] = Field(default_factory=dict)
     analysis: dict = Field(default_factory=dict)
+    evidence: list[EvidenceRecord] = Field(default_factory=list)
+    hypotheses: list[HypothesisRecord] = Field(default_factory=list)
+    experiment_memory: list[dict] = Field(default_factory=list)
+    reflections: list[dict] = Field(default_factory=list)
+    verification: VerificationReport | None = None
+    review: ReviewReport | None = None
     report: str = ""
     software_versions: dict[str, str] = Field(default_factory=dict)
     error: str | None = None

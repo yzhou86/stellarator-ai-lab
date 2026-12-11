@@ -22,6 +22,11 @@ export const api = {
   experiments: () => request<{ total: number; experiments: any[] }>('/api/experiments'),
   result: (id: string) => request<SimulationResult>(`/api/results/${id}`),
   job: (id: string) => request<any>(`/api/simulations/${id}`),
+  checkpoint: (id: string) => request<any>(`/api/simulations/${id}/checkpoint`),
+  approve: (id: string, approve: boolean) =>
+    request<{ simulation_id: string; approved: boolean }>(`/api/simulations/${id}/approve?approve=${approve}`, {
+      method: 'POST',
+    }),
   run: (payload: Record<string, any>) =>
     request<{ simulation_id: string; status: string; cached?: boolean; result?: SimulationResult }>('/api/simulations', {
       method: 'POST',
